@@ -62,6 +62,20 @@ class SignCacheTest {
         return (Optional<RailSign>) method.invoke(plugin, block);
     }
 
+    @Test void deniedSignStaysReadableButDoesNotActOnCarts() throws Exception {
+        RailsPlugin plugin = plugin();
+        RailsFlags flags = mock(RailsFlags.class);
+        field(plugin, "flags", flags);
+        Block sign = block("Farm");
+        var at = new org.bukkit.Location(sign.getWorld(), 1, 64, 2);
+        when(sign.getLocation()).thenReturn(at);
+        var found = new java.util.ArrayList<RailSign>();
+        BugFixTest.call(plugin, "addSign", new Class<?>[]{java.util.List.class, Block.class, boolean.class}, found, sign, true);
+        assertTrue(found.isEmpty());
+        verify(flags).allowed(RailsFlags.Key.RAIL_SIGNS, at);
+        assertEquals("Farm", read(plugin, sign).orElseThrow().text());
+    }
+
     @Test void identicalCoordinatesKeepEachWorldDestination() throws Exception {
         RailsPlugin plugin = plugin();
         Block first = block("Farm"), second = block("Harbor");

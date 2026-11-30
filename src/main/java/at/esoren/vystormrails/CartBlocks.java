@@ -56,9 +56,15 @@ import org.bukkit.util.Vector;
 final class CartBlocks implements Listener {
     private final Vystorm.vystorm_core.compat.CompatInterface compat;
     private final CartCompat.Controls controls;
+    private final RailsFlags flags;
 
     /** @param compat Core's compatibility manager, {@code api.compat()} */
     CartBlocks(Vystorm.vystorm_core.compat.CompatInterface compat) {
+        this(compat, RailsFlags.NONE);
+    }
+
+    CartBlocks(Vystorm.vystorm_core.compat.CompatInterface compat, RailsFlags flags) {
+        this.flags = flags;
         this.compat = compat;
         this.controls = CartCompat.controls(compat.server(), Player.class);
     }
@@ -181,8 +187,13 @@ final class CartBlocks implements Listener {
         return name.startsWith("*") ? "…" + name.substring(1) : name;
     }
 
-    /** True when this rail sits on the jump block, so carts may leave the track there at full speed. */
-    boolean launches(Block rail) { return jumpBlock != null && rail.getRelative(BlockFace.DOWN).getType() == jumpBlock; }
+    private boolean permitted(Block block) { return flags.allowed(RailsFlags.Key.CART_BLOCKS, block.getLocation()); }
+
+    /** True when this rail sits on an active jump block, so carts may leave it at full speed. */
+    boolean launches(Block rail) {
+        Block support = rail.getRelative(BlockFace.DOWN);
+        return jumpBlock != null && support.getType() == jumpBlock && permitted(support);
+    }
 
     /** True while the cart is spinning or riding an elevator; stations and speed logic leave it alone. */
     boolean busy(UUID cart) { return spins.containsKey(cart) || lifts.containsKey(cart) || signals.containsKey(cart); }
@@ -212,14 +223,15 @@ final class CartBlocks implements Listener {
         // Leaving the track over a jump block: up into the air, and far.
         Block left = RailsPlugin.railAt(from.getBlock());
         double horizontal = Math.hypot(velocity.getX(), velocity.getZ());
-        if (left != null && launches(left) && horizontal >= jumpMin) {
+        if (left != null && horizontal >= jumpMin && launches(left)) {
             cart.setVelocity(velocity.setY(Math.max(velocity.getY(), 0) + jumpPower + horizontal * jumpFactor));
             cart.setFlyingVelocityMod(new Vector(airKeep, 0.98, airKeep));
             changed.add(cart.getUniqueId());
             to.getWorld().playSound(to, Sound.BLOCK_SLIME_BLOCK_BREAK, 0.8f, 0.8f);
             return;
         }
-        if (fluid(to.getBlock()) || fluid(to.getBlock().getRelative(BlockFace.DOWN))) {
+        Block liquid = floatBlock(to.getBlock());
+        if (liquid != null && permitted(liquid)) {
             if (floating.add(cart.getUniqueId())) {
                 cart.setGravity(false);
                 cart.setMaxSpeed(Math.max(cart.getMaxSpeed(), floatSpeed * 2));
@@ -228,9 +240,9 @@ final class CartBlocks implements Listener {
             }
             return;
         }
-        Double keep = ground.get(to.getBlock().getRelative(BlockFace.DOWN).getType());
-        if (keep == null) keep = ground.get(to.getBlock().getType()); // carts sink a little into some blocks
-        if (keep != null) {
+        Block surface = slideBlock(to.getBlock());
+        Double keep = ground.get(surface.getType());
+        if (keep != null && permitted(surface)) {
             cart.setDerailedVelocityMod(new Vector(keep, keep, keep));
             changed.add(cart.getUniqueId());
         } else if (cart.isOnGround() && changed.remove(cart.getUniqueId())) {
@@ -242,14 +254,14 @@ final class CartBlocks implements Listener {
         Block ahead = rail.getRelative(heading);
         boolean end = RailsPlugin.loaded(ahead) && RailsPlugin.railAt(ahead) == null && RailsPlugin.railAt(ahead.getRelative(BlockFace.DOWN)) == null;
         double speed = Math.hypot(velocity.getX(), velocity.getZ());
-        if (end && bounceBlock != null && ahead.getType() == bounceBlock) {
+        if (end && bounceBlock != null && ahead.getType() == bounceBlock && permitted(ahead)) {
             cart.setVelocity(velocity.multiply(-bounceKeep));
             rail.getWorld().playSound(rail.getLocation(), Sound.BLOCK_SLIME_BLOCK_FALL, 0.8f, 1.2f);
             return;
         }
-        if (end && liftBlock != null && ahead.getType() == liftBlock && startLift(cart, rail, ahead, heading, speed)) return;
+        if (end && liftBlock != null && ahead.getType() == liftBlock && permitted(ahead) && startLift(cart, rail, ahead, heading, speed)) return;
         if (signal(cart, rail, heading, speed)) return;
-        if (spinBlock != null && rail.getRelative(BlockFace.DOWN).getType() == spinBlock) {
+        if (spinBlock != null && rail.getRelative(BlockFace.DOWN).getType() == spinBlock && permitted(rail.getRelative(BlockFace.DOWN))) {
             hold(cart, rail);
             spins.put(cart.getUniqueId(), new Spin(spinTicks, spinReverse ? heading.getOppositeFace() : heading, Math.max(speed, 0.3)));
             rail.getWorld().playSound(rail.getLocation(), Sound.ENTITY_BLAZE_SHOOT, 0.4f, 1.6f);
@@ -257,7 +269,7 @@ final class CartBlocks implements Listener {
         }
         if (shiftBlock != null) {
             for (BlockFace side : new BlockFace[] {left(heading), left(heading).getOppositeFace()}) {
-                if (!RailsPlugin.loaded(rail.getRelative(side)) || rail.getRelative(side).getType() != shiftBlock) continue;
+                if (!RailsPlugin.loaded(rail.getRelative(side)) || rail.getRelative(side).getType() != shiftBlock || !permitted(rail.getRelative(side))) continue;
                 BlockFace away = side.getOppositeFace();
                 for (int n = 1; n <= shiftRange; n++) {
                     Block target = rail.getRelative(away, n);
@@ -279,7 +291,8 @@ final class CartBlocks implements Listener {
 
     /** Signal rail: the cart waits while the signal says stop. False when this rail is no signal. */
     private boolean signal(Minecart cart, Block rail, BlockFace heading, double speed) {
-        if (signalBlock == null || rail.getRelative(BlockFace.DOWN).getType() != signalBlock) return false;
+        if (signalBlock == null || rail.getRelative(BlockFace.DOWN).getType() != signalBlock
+                || !permitted(rail.getRelative(BlockFace.DOWN))) return false;
         BlockFace onwards = rail.getBlockData() instanceof Rail data ? Track.onwards(data.getShape(), heading) : heading;
         String stop = onwards == null ? null : signalStop(cart, rail, onwards);
         if (stop != null) {
@@ -369,6 +382,17 @@ final class CartBlocks implements Listener {
         cart.setFlyingVelocityMod(AIR);
     }
 
+    private Block slideBlock(Block at) {
+        Block below = at.getRelative(BlockFace.DOWN);
+        return ground.containsKey(below.getType()) ? below : at;
+    }
+
+    private Block floatBlock(Block at) {
+        if (fluid(at)) return at;
+        Block below = at.getRelative(BlockFace.DOWN);
+        return fluid(below) ? below : null;
+    }
+
     private boolean fluid(Block block) {
         if (floatOn.isEmpty()) return false;
         Material type = block.getType();
@@ -397,6 +421,7 @@ final class CartBlocks implements Listener {
             var entry = it.next();
             if (!(Bukkit.getEntity(entry.getKey()) instanceof Minecart cart) || !cart.isValid()) { it.remove(); continue; }
             Spin spin = entry.getValue();
+            if (spin.ticksLeft() % 5 == 0 && !permitted(cart.getLocation().getBlock().getRelative(BlockFace.DOWN))) { it.remove(); continue; }
             if (spin.ticksLeft() <= 0) {
                 it.remove();
                 launch(cart, spin.onwards(), spin.speed());
@@ -417,6 +442,11 @@ final class CartBlocks implements Listener {
             Lift lift = entry.getValue();
             Location at = cart.getLocation();
             double y = at.getY() + lift.step();
+            if ((int) Math.floor(y) != at.getBlockY() && !permitted(at.getWorld().getBlockAt(lift.x(), (int) Math.floor(y), lift.z()))) {
+                it.remove();
+                cart.setGravity(true);
+                continue;
+            }
             if (lift.step() > 0 ? y >= lift.targetY() : y <= lift.targetY()) {
                 it.remove();
                 Location exit = lift.exit().clone();
@@ -440,7 +470,8 @@ final class CartBlocks implements Listener {
             int waited = signal.waited() + 1;
             if (waited % 5 == 0) {
                 Block rail = signal.rail();
-                boolean gone = signalBlock == null || !RailsPlugin.isRail(rail.getType()) || rail.getRelative(BlockFace.DOWN).getType() != signalBlock;
+                boolean gone = signalBlock == null || !RailsPlugin.isRail(rail.getType()) || rail.getRelative(BlockFace.DOWN).getType() != signalBlock
+                        || !permitted(rail.getRelative(BlockFace.DOWN));
                 String stop = gone ? null : signalStop(cart, rail, signal.onwards());
                 if (stop == null) {
                     it.remove();
@@ -459,13 +490,16 @@ final class CartBlocks implements Listener {
         for (Iterator<UUID> it = floating.iterator(); it.hasNext(); ) {
             if (!(Bukkit.getEntity(it.next()) instanceof Minecart cart) || !cart.isValid()) { it.remove(); continue; }
             Block at = cart.getLocation().getBlock();
-            Block fluid = fluid(at) ? at : fluid(at.getRelative(BlockFace.DOWN)) ? at.getRelative(BlockFace.DOWN) : null;
-            if (fluid == null || RailsPlugin.railAt(at) != null) {
+            Block fluid = floatBlock(at);
+            boolean denied = fluid != null && !permitted(fluid);
+            if (fluid == null || denied || RailsPlugin.railAt(at) != null) {
                 it.remove();
                 cart.setGravity(true);
-                cart.setFireTicks(0);
                 fire.suppress(cart, false);
-                for (Entity rider : cart.getPassengers()) rider.setFireTicks(0);
+                if (!denied) {
+                    cart.setFireTicks(0);
+                    for (Entity rider : cart.getPassengers()) rider.setFireTicks(0);
+                }
                 continue;
             }
             for (int i = 0; i < 8 && fluid(fluid.getRelative(BlockFace.UP)); i++) fluid = fluid.getRelative(BlockFace.UP);
@@ -502,6 +536,11 @@ final class CartBlocks implements Listener {
         for (Player player : players) {
             if (!(player.getVehicle() instanceof Minecart cart) || !changed.contains(cart.getUniqueId()) || !cart.isOnGround()) continue;
             if (RailsPlugin.railAt(cart.getLocation().getBlock()) != null || floating.contains(cart.getUniqueId())) continue;
+            if (!permitted(slideBlock(cart.getLocation().getBlock()))) {
+                changed.remove(cart.getUniqueId());
+                restore(cart);
+                continue;
+            }
             CartCompat.Input input = controls.read(player);
             Vector velocity = cart.getVelocity();
             double speed = Math.hypot(velocity.getX(), velocity.getZ());
@@ -525,7 +564,14 @@ final class CartBlocks implements Listener {
     // ---- no burning on lava ---------------------------------------------------------------------------------------
 
     private boolean onFluid(Entity cart) {
-        return floating.contains(cart.getUniqueId()) || fluid(cart.getLocation().getBlock());
+        if (floating.contains(cart.getUniqueId())) {
+            if (flags == RailsFlags.NONE) return true;
+            Block at = cart.getLocation().getBlock();
+            Block liquid = floatBlock(at);
+            return permitted(liquid == null ? at : liquid);
+        }
+        Block at = cart.getLocation().getBlock();
+        return fluid(at) && permitted(at);
     }
 
     /**

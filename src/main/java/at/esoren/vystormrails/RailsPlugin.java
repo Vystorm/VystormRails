@@ -1,5 +1,7 @@
 package at.esoren.vystormrails;
 
+import static at.esoren.vystormrails.RailsFlags.Key.*;
+
 import Vystorm.vystorm_core.CoreApi;
 import Vystorm.vystorm_core._coreMethods.eventRegulator.EventStage;
 import Vystorm.vystorm_core._coreMethods.eventRegulator.EventStages;
@@ -101,6 +103,7 @@ public final class RailsPlugin extends JavaPlugin implements Listener {
     private String header = "[rails]";
     private double defaultSpeed = 0.4, cap = 1.5, curveSpeed = 0.4, mobDamage = 4, pushSpeed = 0.25;
     private int lookahead = 3;
+    private RailsFlags flags = RailsFlags.NONE;
     private boolean slowBeforeCurves = true, pushMobs = true, passPlayers = true, emptyPickup = false;
     private boolean returnOnExit = true, returnOnBreak = true, speedometer = true, arrivalTitle = true, arrivalClear = true;
     /**
@@ -121,18 +124,19 @@ public final class RailsPlugin extends JavaPlugin implements Listener {
         }
         core = CoreApi.api().orElseThrow();
 
-        cartBlocks = new CartBlocks(core.compat());
-        cartBlocks.reportCompatibility(getLogger());
         core.admin().updates().spigot(this, 140076);
         saveDefaultConfig();
         lang = core.lang().register(this); try { if (RailSwitches.on(getConfig(), RailSwitches.TUTORIAL)) core.registerTutorial(this); } catch (RuntimeException noTutorial) { getLogger().fine("Tutorial not registered: " + noTutorial); }
+        flags = RailsFlags.create(CoreApi.has("area-flags"), core, this, lang);
+        cartBlocks = new CartBlocks(core.compat(), flags);
+        cartBlocks.reportCompatibility(getLogger());
         speedKey = new NamespacedKey(this, "speed");
         destKey = new NamespacedKey(this, "dest");
         ownerKey = new NamespacedKey(this, "owner");
         fares = new Fares(getDataFolder().toPath().resolve("fares.yml"), core.data().files());
         try { lines = new TrainLines(this); }
         catch (Exception failure) { getLogger().severe("Train timetables unavailable; preserving lines.yml: " + failure); }
-        trains = new Trains(this, lang);
+        trains = new Trains(this, lang, flags);
         trains.held(cart -> holds.containsKey(cart) || cartBlocks.busy(cart));
         cartBlocks.trains(trains);
         rides = new RideCounts(getDataFolder().toPath().resolve("riders.yml"), core.data().files());
@@ -432,7 +436,7 @@ public final class RailsPlugin extends JavaPlugin implements Listener {
 
         // Coupled carts behind the front of a train only follow: no stations, no switches of their own.
         if (trains.trailing(cart.getUniqueId())) {
-            for (RailSign sign : signs(rail)) if (sign.kind() == RailSign.Kind.SPEED || sign.kind() == RailSign.Kind.DEST) act(cart, rail, sign, heading);
+            for (RailSign sign : actingSigns(rail)) if (sign.kind() == RailSign.Kind.SPEED || sign.kind() == RailSign.Kind.DEST) act(cart, rail, sign, heading);
             return;
         }
         // A switch one block ahead is set before the cart gets there.
@@ -440,17 +444,19 @@ public final class RailsPlugin extends JavaPlugin implements Listener {
             Block ahead = railAt(rail.getRelative(heading));
             if (ahead != null) route(cart, ahead, heading);
         }
-        for (RailSign sign : signs(rail)) act(cart, rail, sign, heading);
+        for (RailSign sign : actingSigns(rail)) act(cart, rail, sign, heading);
         if (heading != null) route(cart, rail, heading);
         cart.setMaxSpeed(maxSpeed(cart, rail, heading));
     }
 
     /** Top speed here: the block below the rail, else the cart's own speed (signs), else the default; braked before curves. */
     double maxSpeed(Minecart cart, Block rail, BlockFace heading) {
-        Double block = blockSpeeds.get(rail.getRelative(BlockFace.DOWN).getType());
+        Block support = rail.getRelative(BlockFace.DOWN);
+        Double block = blockSpeeds.get(support.getType());
+        if (block != null && !flags.allowed(RAIL_SPEED, support.getLocation())) block = null;
         double speed = block != null ? block : cart.getPersistentDataContainer().getOrDefault(speedKey, PersistentDataType.DOUBLE, defaultSpeed);
         speed = Math.min(speed, cap);
-        if (slowBeforeCurves && speed > curveSpeed && heading != null && bendAhead(rail, heading)) speed = curveSpeed;
+        if (slowBeforeCurves && speed > curveSpeed && heading != null && flags.allowed(RAIL_SPEED, rail.getLocation()) && bendAhead(rail, heading)) speed = curveSpeed;
         return speed;
     }
 
@@ -474,9 +480,10 @@ public final class RailsPlugin extends JavaPlugin implements Listener {
         if (rail.getType() != Material.RAIL || !(rail.getBlockData() instanceof Rail data)) return;
         BlockFace exit = null;
         boolean signed = false;
-        for (RailSign sign : signs(rail)) {
+        for (RailSign sign : actingSigns(rail)) {
             if (sign.kind() != RailSign.Kind.SWITCH) continue;
             exit = sign.route(destination(cart));
+            if (exit != null && !flags.allowed(RAIL_ROUTING, rail.getLocation())) return;
             signed = true;
             break;
         }
@@ -492,7 +499,7 @@ public final class RailsPlugin extends JavaPlugin implements Listener {
     private BlockFace autoRoute(Minecart cart, Block rail, BlockFace heading) {
         if (!routing) return null;
         String dest = destination(cart);
-        if (dest == null || dest.isBlank()) return null;
+        if (dest == null || dest.isBlank() || !flags.allowed(RAIL_ROUTING, rail.getLocation())) return null;
         World world = rail.getWorld();
         String key = core.compat().platform().getBlockKey(rail) + ":" + heading + ":" + dest.toLowerCase(Locale.ROOT);
         long revision = network(world).revision();
@@ -572,7 +579,8 @@ public final class RailsPlugin extends JavaPlugin implements Listener {
                 if (arrived && arrivalClear && !scheduled) clearDestination(cart);
             }
             case FREIGHT -> {
-                if (!(cart instanceof org.bukkit.inventory.InventoryHolder holder) || holds.containsKey(cart.getUniqueId()) || !freightEnabled()) return;
+                if (!(cart instanceof org.bukkit.inventory.InventoryHolder holder) || holds.containsKey(cart.getUniqueId()) || !freightEnabled()
+                        || !flags.allowed(FREIGHT, rail.getLocation())) return;
                 org.bukkit.inventory.Inventory container = freightContainer(rail);
                 if (container == null) return;
                 int limit = Math.clamp(getConfig().getInt("freight.items-per-stop", 256), 1, 3456);
@@ -626,7 +634,7 @@ public final class RailsPlugin extends JavaPlugin implements Listener {
         String payee = getConfig().getString("fares.payee", "");
         for (Entity rider : List.copyOf(cart.getPassengers())) {
             if (!(rider instanceof Player player) || player.hasPermission("vystormrails.fare.free")) continue;
-            if (fares.ticket(player.getUniqueId(), now) > 0) continue;
+            if (fares.ticket(player.getUniqueId(), now) > 0 || !flags.allowed(FARES, player, cart.getLocation())) continue;
             if (!economy.has(player, fare) || !economy.withdraw(player, fare).successful()) {
                 cart.removePassenger(player);
                 lang.send(player, "fare.unpaid", "station", station, "fare", economy.format(fare), "ticket", economy.format(dayTicketPrice()));
@@ -770,15 +778,27 @@ public final class RailsPlugin extends JavaPlugin implements Listener {
 
     /** Signs for a rail: two blocks below it, or on a side of the block that carries it. */
     private List<RailSign> signs(Block rail) {
+        return signs(rail, false);
+    }
+
+    private List<RailSign> actingSigns(Block rail) {
+        return signs(rail, true);
+    }
+
+    private List<RailSign> signs(Block rail, boolean acting) {
         if (signsOff) return List.of();   // signs.enabled false (1.21.0): no sign acts on carts
         List<RailSign> found = new ArrayList<>(1);
         Block support = rail.getRelative(BlockFace.DOWN);
-        sign(support.getRelative(BlockFace.DOWN)).ifPresent(found::add);
+        addSign(found, support.getRelative(BlockFace.DOWN), acting);
         for (BlockFace face : new BlockFace[] {BlockFace.NORTH, BlockFace.EAST, BlockFace.SOUTH, BlockFace.WEST}) {
             Block side = support.getRelative(face);
-            if (loaded(side) && side.getBlockData() instanceof org.bukkit.block.data.type.WallSign wall && wall.getFacing() == face) sign(side).ifPresent(found::add);
+            if (loaded(side) && side.getBlockData() instanceof org.bukkit.block.data.type.WallSign wall && wall.getFacing() == face) addSign(found, side, acting);
         }
         return found;
+    }
+
+    private void addSign(List<RailSign> found, Block block, boolean acting) {
+        sign(block).filter(sign -> !acting || flags.allowed(RAIL_SIGNS, block.getLocation())).ifPresent(found::add);
     }
 
     private Optional<RailSign> sign(Block block) {
@@ -946,6 +966,7 @@ public final class RailsPlugin extends JavaPlugin implements Listener {
     public void onExit(VehicleExitEvent event) {
         if (!returnOnExit || !(event.getVehicle() instanceof RideableMinecart cart) || !(event.getExited() instanceof Player player)) return;
         if (!survival(player) || !player.hasPermission("vystormrails.use") || !ownedBy(cart, player) || trains.coupled(cart.getUniqueId())) return;
+        if (!flags.allowed(CART_RETURN, player, cart.getLocation())) return;
         getServer().getScheduler().runTask(this, () -> {
             if (cart.isValid() && cart.getPassengers().isEmpty() && player.isOnline()) {
                 holds.remove(cart.getUniqueId());
@@ -959,6 +980,7 @@ public final class RailsPlugin extends JavaPlugin implements Listener {
     public void onDestroy(VehicleDestroyEvent event) {
         if (!returnOnBreak || !(event.getVehicle() instanceof RideableMinecart cart) || !(event.getAttacker() instanceof Player player)) return;
         if (!survival(player) || !player.hasPermission("vystormrails.use")) return;
+        if (!flags.allowedOrTell(CART_RETURN, player, cart.getLocation())) return;
         event.setCancelled(true);
         cart.eject();
         holds.remove(cart.getUniqueId());
@@ -973,16 +995,16 @@ public final class RailsPlugin extends JavaPlugin implements Listener {
         if (other instanceof Minecart && trains.sameTrain(cart.getUniqueId(), other.getUniqueId())) { event.setCollisionCancelled(true); return; }
         boolean ridden = !cart.getPassengers().isEmpty();
         if (other instanceof Player) {
-            if (passPlayers && ridden) { event.setCollisionCancelled(true); event.setPickupCancelled(true); }
+            if (passPlayers && ridden && flags.allowed(CART_COLLISIONS, cart.getLocation())) { event.setCollisionCancelled(true); event.setPickupCancelled(true); }
             return;
         }
         if (!ridden) {
-            if (!emptyPickup && other instanceof LivingEntity) event.setPickupCancelled(true);
+            if (!emptyPickup && other instanceof LivingEntity && flags.allowed(CART_COLLISIONS, cart.getLocation())) event.setPickupCancelled(true);
             return;
         }
         if (!pushMobs || !(other instanceof LivingEntity living) || other instanceof Minecart) return;
         Vector velocity = cart.getVelocity();
-        if (velocity.length() < pushSpeed) return;
+        if (velocity.length() < pushSpeed || !flags.allowed(CART_COLLISIONS, cart.getLocation())) return;
         event.setCollisionCancelled(true);
         event.setPickupCancelled(true);
         Vector side = new Vector(-velocity.getZ(), 0, velocity.getX()).normalize();

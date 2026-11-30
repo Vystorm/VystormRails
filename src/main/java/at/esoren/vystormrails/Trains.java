@@ -56,7 +56,12 @@ final class Trains implements Listener {
     private double spacing = 1.6, reach = 3, breakDistance = 6, cap = 1.5;
     private int maxLength = 8;
 
-    Trains(Plugin plugin, Lang lang) {
+    private final RailsFlags flags;
+
+    Trains(Plugin plugin, Lang lang) { this(plugin, lang, RailsFlags.NONE); }
+
+    Trains(Plugin plugin, Lang lang, RailsFlags flags) {
+        this.flags = flags;
         this.plugin = plugin;
         this.lang = lang;
         this.linksKey = new NamespacedKey(plugin, "coupled");
@@ -113,10 +118,11 @@ final class Trains implements Listener {
         if (!enabled || event.getHand() != EquipmentSlot.HAND || !(event.getRightClicked() instanceof Minecart cart)) return;
         Player player = event.getPlayer();
         if (!couplers.contains(player.getInventory().getItemInMainHand().getType())) return;
-        event.setCancelled(true);
-        if (!player.hasPermission("vystormrails.train")) { lang.send(player, "denied"); return; }
+        if (!player.isSneaking() && !flags.allowedOrTell(RailsFlags.Key.TRAINS, player, cart.getLocation())) return;
+        if (!player.hasPermission("vystormrails.train")) { event.setCancelled(true); lang.send(player, "denied"); return; }
         UUID id = cart.getUniqueId();
         if (player.isSneaking()) {
+            event.setCancelled(true);
             selected.remove(player.getUniqueId());
             if (uncouple(cart)) {
                 lang.send(player, "train-uncoupled");
@@ -124,9 +130,11 @@ final class Trains implements Listener {
             } else lang.send(player, "train-not-coupled");
             return;
         }
-        Selection selection = selected.remove(player.getUniqueId());
+        Selection selection = selected.get(player.getUniqueId());
         Minecart first = selection != null && selection.until() > System.currentTimeMillis() && Bukkit.getEntity(selection.cart()) instanceof Minecart other
                 && other.isValid() && !other.getUniqueId().equals(id) ? other : null;
+        if (first != null && !flags.allowedOrTell(RailsFlags.Key.TRAINS, player, first.getLocation())) return;
+        event.setCancelled(true);
         if (first == null) {
             selected.put(player.getUniqueId(), new Selection(id, System.currentTimeMillis() + 30_000));
             lang.send(player, "train-selected");
@@ -134,6 +142,7 @@ final class Trains implements Listener {
             player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.4f, 1.4f);
             return;
         }
+        selected.remove(player.getUniqueId());
         if (first.getWorld() != cart.getWorld() || first.getLocation().distance(cart.getLocation()) > reach) {
             lang.send(player, "train-too-far", "distance", Long.toString(Math.round(reach)));
             return;

@@ -1,3 +1,8 @@
+## 1.24.0 (2026-11-29)
+
+- With Vystorm Core 0.74.0 or newer and Vystorm Protect, the **Plugins** section in the area menu lets you switch off cart blocks, rail signs, routing, speed adjustments, collision rules and freight transfers by area. You can also control cart returns, coupling and station fares per player in an area.
+- Without these area controls, Rails behaves as before. The minimum Core version remains 0.65.0.
+
 ## 1.23.0 — 2026-11-27
 
 - The Rails menu shows the next departures and the day ticket of the selected station. Pick a station in `/rails` (Stations tab, or the favorites): below its distance and coordinates are the next departures of every scheduled line that stops there (line, seconds until it leaves, next stop), the fare at that station and whether your day ticket is still valid, and a **Buy ticket** button that asks first and names the price. Until now this was only `/rails departures [station]` and `/rails ticket buy`.

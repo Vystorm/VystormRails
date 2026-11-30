@@ -53,6 +53,22 @@ Definitions persist atomically in `lines.yml` (16 per owner, 128 total); the wor
 - Texts in seven languages: English, German, French, Italian, Brazilian Portuguese, Russian and Simplified Chinese (`lang/*.yml`). `config.yml` is editable in game with `/vadmin config`.
 - Tested on Paper and Purpur 26.2, Paper 1.20.6 and Spigot 26.2. Plugin bytecode requires Java 21+; use the Java version required by your server (Java 25 for current Paper). Needs [Vystorm Core](https://www.spigotmc.org/resources/139848/) 0.65.0+ (free).
 
+## Area flags
+
+With Vystorm Core 0.74.0 or newer and Vystorm Protect, open **Plugins** in the Protect area menu to control these features locally. Global configuration switches still apply. Rails still supports Core 0.65.0 and newer.
+
+| Flag | What denying it switches off |
+| --- | --- |
+| `cart-blocks` | Jump, bounce, shift, spin, elevators, floating, signals, sliding and steering |
+| `rail-signs` | Signs acting on passing carts |
+| `rail-routing` | Setting junctions for passing carts, including signed switches |
+| `rail-speed` | Speed blocks and automatic braking before curves, slopes and track ends |
+| `cart-collisions` | Rails overrides for collisions with players and mobs |
+| `cart-return` | Inventory return when a player exits or breaks a cart |
+| `trains` | Coupling carts into a train |
+| `freight` | Loading and unloading at freight stops |
+| `fares` | Charging the rider when leaving a fare station |
+
 ## Feature switches (1.21.0)
 
 Every feature has its own on/off switch in `config.yml`, listed with a one-line description in all seven languages in `/vadmin features`. Changes apply at once; only `tutorial.enabled` needs a restart. Core adds new switches to an existing `config.yml` with their comments; a missing switch counts as on.

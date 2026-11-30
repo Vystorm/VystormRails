@@ -47,6 +47,8 @@ class FarePayeePlatformTest {
         API core = mock(API.class);
         when(core.compat()).thenReturn(compat);
         when(core.vault()).thenReturn(economy);
+        RailsFlags flags = mock(RailsFlags.class);
+        set(plugin, "flags", flags);
         set(plugin, "fares", fares);
         set(plugin, "core", core);
         set(plugin, "lang", mock(Lang.class));
@@ -54,11 +56,18 @@ class FarePayeePlatformTest {
         Player rider = mock(Player.class);
         when(rider.getUniqueId()).thenReturn(UUID.randomUUID());
         Minecart cart = mock(Minecart.class);
-        when(cart.getPassengers()).thenReturn(List.of(rider));
+        Player exempt = mock(Player.class);
+        var station = new org.bukkit.Location(null, 1, 65, 2);
+        when(cart.getLocation()).thenReturn(station);
+        when(flags.allowed(RailsFlags.Key.FARES, rider, station)).thenReturn(true);
+        when(cart.getPassengers()).thenReturn(List.of(rider, exempt));
 
         var charge = RailsPlugin.class.getDeclaredMethod("chargeFares", Minecart.class, String.class);
         charge.setAccessible(true);
         assertDoesNotThrow(() -> charge.invoke(plugin, cart, "Central"));
+        verify(flags).allowed(RailsFlags.Key.FARES, exempt, station);
+        verify(economy, never()).has(eq(exempt), anyDouble());
+        verify(cart, never()).removePassenger(exempt);
         verify(economy).withdraw(rider, 3.0);
         verify(platform).getOfflinePlayerIfCached("Owner");
         verify(economy).deposit(owner, 3.0);
