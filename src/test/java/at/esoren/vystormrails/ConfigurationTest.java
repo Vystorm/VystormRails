@@ -19,7 +19,7 @@ class ConfigurationTest {
                 config.set(key, invalid);
             config.set("speed.blocks.GOLD_BLOCK", invalid); config.set("favorites.max-per-world", 18);
             RailsPlugin plugin = TestCore.attach(mock(RailsPlugin.class, CALLS_REAL_METHODS));
-            doNothing().when(plugin).reloadConfig(); doReturn(config).when(plugin).getConfig();
+            doReturn(config).when(plugin.owner).getConfig(); doReturn(config).when(plugin).getConfig();
             doReturn(Logger.getAnonymousLogger()).when(plugin).getLogger();
             var lang = mock(Vystorm.vystorm_core.lang.Lang.class); field(plugin, "lang", lang);
             field(plugin, "blockSpeeds", new EnumMap<Material, Double>(Material.class));

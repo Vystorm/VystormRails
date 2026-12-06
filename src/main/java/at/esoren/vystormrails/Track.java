@@ -1,15 +1,49 @@
 package at.esoren.vystormrails;
 
 import java.util.Locale;
+import org.bukkit.Material;
+import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.data.Rail;
 
-/** Pure track geometry: headings, junction shapes, speed units. */
+/** Rail lookup, track geometry and speed units shared by both modes. */
 public final class Track {
     /** Blocks per tick to km/h (20 ticks per second, 3.6 km/h per m/s). */
     public static final double KMH_PER_BPT = 72.0;
 
     private Track() {}
+
+    /** The rail at this block, or the one in the block above when a cart's position rounds down into the support. */
+    static Block railAt(Block block) {
+        if (!loaded(block)) return null;
+        if (isRail(block.getType())) return block;
+        Block up = block.getRelative(BlockFace.UP);
+        return isRail(up.getType()) ? up : null;
+    }
+
+    static boolean loaded(Block block) {
+        return block.getWorld().isChunkLoaded(block.getX() >> 4, block.getZ() >> 4);
+    }
+
+    static boolean isRail(Material material) {
+        return material == Material.RAIL || material == Material.POWERED_RAIL || material == Material.DETECTOR_RAIL || material == Material.ACTIVATOR_RAIL;
+    }
+
+    static boolean bendAhead(Block rail, BlockFace heading, int lookahead, java.util.function.Predicate<Block> launches) {
+        if (rail.getBlockData() instanceof Rail data && (Track.curve(data.getShape()) || Track.slope(data.getShape()))) return true;
+        Block at = rail;
+        for (int i = 0; i < lookahead; i++) {
+            Block next = railAt(at.getRelative(heading));
+            if (next == null) {
+                next = railAt(at.getRelative(heading).getRelative(BlockFace.UP));
+                if (next == null) next = railAt(at.getRelative(heading).getRelative(BlockFace.DOWN));
+            }
+            if (next == null) return i == 0 && !launches.test(at); // track ends right ahead: brake, unless it is a jump
+            if (next.getBlockData() instanceof Rail data && (Track.curve(data.getShape()) || Track.slope(data.getShape()))) return true;
+            at = next;
+        }
+        return false;
+    }
 
     /** Horizontal heading of a movement; {@code null} when the cart barely moves. */
     public static BlockFace heading(double x, double z) {

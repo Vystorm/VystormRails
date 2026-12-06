@@ -34,6 +34,7 @@ final class RailsPlaceholders {
         /** End of the day ticket in epoch millis, 0 when there is none. */
         long ticketUntil(UUID player, long now);
         double fare(String station);
+        default double fare(Player player, String station) { return fare(station); }
         int favorites(Player player);
     }
 
@@ -76,7 +77,7 @@ final class RailsPlaceholders {
             String station = context.rest(0);
             if (station == null || station.isBlank()) return null;
             if (!s.faresOn()) return "";
-            double fare = s.fare(station);
+            double fare = context.player() == null ? s.fare(station) : s.fare(context.player(), station);
             return fare == Math.rint(fare) ? Long.toString((long) fare) : Double.toString(fare);
         }).arguments("<station>"));
         return ns;

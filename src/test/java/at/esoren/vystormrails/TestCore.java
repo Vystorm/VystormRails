@@ -20,6 +20,11 @@ final class TestCore {
     static RailsPlugin attach(RailsPlugin plugin) {
         API api = api();
         try {
+            var owner = RailsPlugin.class.getDeclaredField("owner");
+            owner.setAccessible(true);
+            owner.set(plugin, mock(org.bukkit.plugin.java.JavaPlugin.class));
+        } catch (ReflectiveOperationException failure) { throw new IllegalStateException(failure); }
+        try {
             var field = RailsPlugin.class.getDeclaredField("core");
             field.setAccessible(true);
             field.set(plugin, api);

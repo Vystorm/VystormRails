@@ -56,8 +56,20 @@ class FavoritesMenuTest {
         inventory.setAccessible(true); inventory.set(menu, mock(Inventory.class));
         when(plugin.network(world)).thenReturn(new Network());
         when(data.getOrDefault(any(), eq(PersistentDataType.LIST.strings()), anyList()))
-                .thenReturn(List.of("Farm"), List.of());
-        try (var items = mockConstruction(ItemStack.class)) { menu.select(player, 0, true); }
+                .thenReturn(List.of("Farm"));
+        var dialogs = mock(Vystorm.vystorm_core._uiMethods.dialog.DialogInterface.class);
+        var core = plugin.core();
+        doReturn(dialogs).when(core).dialogs();
+        menu.select(player, 0, true);
+        verify(data, never()).remove(any());
+        var confirm = org.mockito.ArgumentCaptor.forClass(Runnable.class);
+        var cancel = org.mockito.ArgumentCaptor.forClass(Runnable.class);
+        verify(dialogs).confirm(any(), eq(player), any(), any(), confirm.capture(), cancel.capture(), any());
+        verify(plugin.lang()).plain(player, "panel-remove-confirm", "station", "Farm");
+        cancel.getValue().run();
+        verify(data, never()).remove(any());
+        confirm.getValue().run();
+        verify(plugin, times(2)).openFavorites(player);
         verify(data).remove(Favorites.key(worldId));
         verify(plugin.lang()).send(player, "favorites-removed", "station", "Farm");
     }

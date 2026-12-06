@@ -51,7 +51,7 @@ Definitions persist atomically in `lines.yml` (16 per owner, 128 total); the wor
 - **No clutter:** leaving or breaking your cart puts it straight back into your inventory.
 - **Vanilla stays vanilla:** powered rails launch, activator rails eject, hoppers load – Rails does not duplicate them.
 - Texts in seven languages: English, German, French, Italian, Brazilian Portuguese, Russian and Simplified Chinese (`lang/*.yml`). `config.yml` is editable in game with `/vadmin config`.
-- Tested on Paper and Purpur 26.2, Paper 1.20.6 and Spigot 26.2. Plugin bytecode requires Java 21+; use the Java version required by your server (Java 25 for current Paper). Needs [Vystorm Core](https://www.spigotmc.org/resources/139848/) 0.65.0+ (free).
+- Tested on Paper and Purpur 26.2, Paper 1.20.6 and Spigot 26.2. Plugin bytecode requires Java 21+; use the Java version required by your server (Java 25 for current Paper). Lite mode runs standalone with fixed speed blocks and automatic braking. For the full feature set, install [Vystorm Core](https://www.spigotmc.org/resources/139848/) 0.65.0+ (free).
 
 ## Area flags
 
@@ -107,13 +107,24 @@ elements:
 
 ## Commands and permissions
 
-| | |
+All Rails commands require `vystormrails.use`. The English root aliases are `/vrails` and `/cart`. Core also provides localized names and help. The full command tree is available with Core installed.
+
+| Command | Action and additional requirements |
 |---|---|
+| `/rails` or `/rails map` | Open the network menu in your current world. |
+| `/rails help` | Show available commands and usage. |
 | `/rails dest [NAME\|clear]` | your destination |
-| `/rails map` | network map, click a station to make it your destination |
+| `/rails destination [NAME\|clear]` | Alias for `/rails dest`. |
 | `/rails stations [SEARCH]` | the ten nearest matching known named stations in your world, with horizontal straight-line distance and XYZ coordinates (`vystormrails.use`); partial name search ignores case |
 | `/rails favorite NAME` | save a known named station as a personal favorite (`vystormrails.use`) |
-| `/rails favorites` | favorites menu: left-click to set destination, right-click to remove (`vystormrails.use`) |
+| `/rails favorites` | Open your personal favorites for this world. |
+| `/rails line [list]` or `/rails line show ID` | Show all timetables in this world or one line. |
+| `/rails line create ID CYCLE Station@OFFSET\|Station@OFFSET` | Create a repeating timetable. Requires `vystormrails.train`. Station names can contain spaces. Use `/rails line create` without arguments for the menu editor. |
+| `/rails line assign ID` or `/rails line stop` | Assign or stop service on the leading cart you ride or target. Requires `vystormrails.train` and cart ownership or `vystormrails.admin`. |
+| `/rails line delete ID` | Confirm deletion of the timetable and stop its loaded carts. Line owner or `vystormrails.admin`. |
+| `/rails departures [STATION]` | Show scheduled departures, soonest first. Omit the station for the nearest one. |
+| `/rails ticket [buy]` | Check your day ticket, or confirm a purchase that adds 24 hours. Requires `vystormrails.ticket`. |
+| `/rails fare [STATION] [AMOUNT\|off]` | List fares, inspect a station, set its price or clear it. Requires `vystormrails.fare`. |
 | `/rails info` | speed, top speed, destination, owner and train length of your cart |
 | `/rails blocks` | which blocks under and beside the rails do what on this server |
 | `/rails uncouple` | uncouple the cart you ride or look at from its train (`vystormrails.train`) |
@@ -121,6 +132,10 @@ elements:
 | `vystormrails.use` | ride with the improvements (default: everyone) |
 | `vystormrails.sign` | create `[rails]` signs (op) |
 | `vystormrails.train` | couple carts into trains with a chain, uncouple them (default: everyone) |
+
+**Panel controls.** Search or select a station in the Stations tab. Use the labeled buttons to set a destination, save a favorite, edit a fare or buy a ticket. Favorites has a Remove button. Lines opens a timetable editor for players with train permission. Hub returns to `/vmenu`.
+
+**Chest controls.** Left-click a map station to set your destination. Right-click it for details. A cell shared by several named stations opens a picker. The Stations button opens a searchable directory. Back restores your map view. The departure board has page controls. In Favorites, left-click a name to set your destination or right-click to confirm removal.
 
 The station directory also includes known stations in unloaded chunks; it uses the learned network, without scanning undiscovered tracks. German: `/rails bahnhoefe`, Chinese: `/rails 车站`. Narrow the results with a search (spaces allowed), then use `/rails dest NAME` to travel.
 

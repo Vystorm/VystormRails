@@ -14,7 +14,7 @@ line-departure: "<yellow>{line} : dans {seconds}s → {next}"
 line-board-empty: "<yellow>Aucune ligne programmée ne dessert cette gare."
 # Français — UTF-8. Keep keys, placeholders and formatting tokens unchanged.
 favorites-title: <yellow>Stations préférées
-favorites-empty: <yellow>Pas de favoris. Utilisation /rails favorite NAME
+favorites-empty: "<yellow>Aucun favori. Choisissez une gare à enregistrer."
 favorites-missing: <yellow>La station n'est plus connue dans ce monde.
 favorites-remove: '<yellow>Faites un clic droit : retirez votre favori'
 favorites-added: <yellow>Sauvé {station} comme un favori.
@@ -23,7 +23,7 @@ favorites-full: <yellow>Tout au plus {limit} favoris par monde. Enlever un dans 
 favorites-removed: <yellow>Enlever le favori {station}.
 speedometer: <gold>⚡ <yellow>{kmh}</yellow> km/h <gray>· max {max}
 speedometer-dest: <gold>⚡ <yellow>{kmh}</yellow> km/h <gray>· max. {max} · <aqua>➜ {dest}
-speedometer-dest-distance: <gold>⚡ <yellow>{kmh}</yellow> km/h <gray>· max. {max} · <aqua>➜ {dest}</aqua> <yellow>{distance}
+speedometer-dest-distance: <gold>⚡ <yellow>{kmh}</yellow> km/h <gray>· max. {max} · <aqua>➜ {dest}</aqua> <yellow>à vol d’oiseau (horizontal) {distance}
   m
 arrival-title: <gold>🚉 {station}
 arrival-subtitle: <green>Vous avez atteint votre destination
@@ -35,14 +35,14 @@ dest-set: '<green>Destination: <aqua>{dest}'
 dest-show: '<gray>Votre destination: <aqua>{dest}</aqua> <dark_gray>(/rails dest clear)'
 dest-none: <gray>Pas de destination. En définir une avec <yellow>/rails dest NAME</yellow>; interrupteurs envoyer votre panier
   là-bas.
-dest-cleared: <gray>Destination autorisée.
+dest-cleared: <gray>Destination effacée.
 sign-header: <dark_aqua>{header}
 sign-created: '<green>Signe ferroviaire créé : <yellow>{action}'
-sign-invalid: '<red>Signal inconnu. Ligne 2 : station, vitesse, départ, commutateur, ramassage ou freight.'
+sign-invalid: '<red>Signal inconnu. Ligne 2 : station, speed, dest, switch, collect, freight.'
 sign-denied: <red>Vous ne pouvez pas créer de panneaux de rail.
 info: <gold>Minecart <gray>– vitesse <yellow>{kmh}</yellow> km/h, max {max} km/h, vitesse maximale propre {speed}, destination
   <aqua>{dest}</aqua>, propriétaire {owner}
-no-cart: <red>Allez-y.
+no-cart: <red>Montez dans un wagonnet ou regardez-en un.
 players-only: <red>Seuls les joueurs peuvent le faire.
 denied: <red>Vous n'avez pas la permission pour ça.
 reloaded: <green>Vystorm Rails rechargés ({blocks} blocs de vitesse).
@@ -154,7 +154,7 @@ commands:
         aliases: []
         description: "Admin : voir ou définir les tarifs des gares"
         args:
-          station: "STATION"
+          station: "GARE [MONTANT|off]"
           amount: "AMOUNT"
       info:
         name: info
@@ -258,7 +258,7 @@ features:
   favorites: "Stations favorites"
   lines: "Lignes à horaire et tableaux des départs"
   info: "Infos wagonnet et aperçu des blocs (/rails info, /rails blocks)"
-  tutorial: "Tutoriel dans le menu principal de Core ; nécessite un redémarrage"
+  tutorial: "Tutoriel du menu principal de Core"
   cart-blocks-steer: "Diriger sur la glace avec A, D, S et W"
   trains: "Trains de wagonnets attelés"
   routing: "Aiguillage automatique vers la destination"
@@ -329,3 +329,55 @@ area-flag:
   freight-desc: "En cas de refus, les arrêts de fret ne chargent ni ne déchargent les wagonnets."
   fares: "Tarifs en gare"
   fares-desc: "En cas de refus, le passager quitte la gare sans payer le trajet."
+
+line-no-service: "Ce wagon ne dessert aucune ligne."
+line-delete-title: "Supprimer la ligne {line} ?"
+line-delete-impact: "Supprimer {line} efface son horaire et arrête tous ses wagons chargés."
+line-timing: "Identifiant de 1 à 24 minuscules, chiffres, _ ou -. Choisissez 2 à 16 arrêts distincts à des temps croissants dès 0, inférieurs au cycle de 30 à 86400 secondes."
+rails-prev: "Précédent"
+rails-next: "Suivant"
+rails-page: "Page {page} sur {pages}"
+rails-save: "Ajouter aux favoris"
+rails-saved: "Enregistré"
+rails-lines: "Lignes"
+rails-hub: "Menu principal"
+rails-edit-fare: "Modifier le tarif"
+rails-ticket-quote: "Payer {price} pour un billet valable jusque vers {expiry} (UTC) ?"
+rails-line-id: "Identifiant de ligne"
+rails-cycle: "Cycle (30–86400 secondes)"
+rails-offset: "Décalage en secondes ({min}–{max})"
+rails-add-stop: "Ajouter un arrêt"
+rails-undo: "Retirer le dernier arrêt"
+rails-save-line: "Enregistrer l’horaire"
+
+rail-sign-placement: "Utilisez la face avant du panneau fixé au support du rail ou placé deux blocs sous le rail."
+slide-passive: "La direction au clavier est indisponible ici."
+blocks-slide-passive: "{block} · glisse sans direction"
+blocks-spin-forward: "{block} · pivote et continue tout droit"
+rail-time: "Départ {time} ({wait})"
+rail-timetable: "Horaire, wagonnet non confirmé · {time} → {next}"
+fare-preview: "Tarif au départ · {fare}"
+ticket-expiry: "Billet · {minutes} min · {expiry}"
+rail-options: "Utilisez /rails info quiet ou /rails info speedometer."
+rail-option: "Option de trajet · {option} {state}"
+rail-stop-conflict: "Les panneaux de gare et de fret partagent ce rail. Séparez les arrêts."
+rail-no-container: "Aucun conteneur près du rail ou de son support."
+rail-container: "Conteneur · {container} · {position}"
+rail-sign-value: "Ligne {line} · {value} → {syntax}"
+rail-missing-stop: "En attente de réparation de la gare · {line} · {cart} · {stop}"
+rail-grace: "Tolérance de retard"
+rail-grace-desc: "Secondes après le créneau où un départ reste possible"
+rail-custom-label: "Étiquette d’aiguillage"
+rail-custom-choice: "Gares similaires · {stations} · /rails dest ={dest}"
+rail-route-missing: "Aucun itinéraire trouvé à l’aiguillage · {dest}"
+rail-route-estimated: "Itinéraire estimé au-delà de la voie chargée · {dest}"
+rail-missing-car: "En attente du wagonnet non chargé · {cart} · {position}"
+rail-free-rider: "Vos trajets sont déjà gratuits."
+rail-running: "Wagonnet en service · {time} → {next}"
+rail-claim: "Libérez une place et récupérez vos wagonnets avec /rails info claim"
+rail-claimed: "Wagonnets récupérés · {count}"
+rail-container-empty: "Le conteneur de départ est vide."
+rail-container-full: "Le conteneur de livraison est plein."
+rail-arrival-time: "{station} · départ {time} ({wait})"
+rail-minutes: "{minutes} min"
+rail-hours-minutes: "{hours} h {minutes} min"

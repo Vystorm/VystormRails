@@ -37,7 +37,7 @@ class BrokenFilesTest {
 
     /** The plugin with Bukkit's JavaPlugin config behaviour: reloadConfig() swallows parse errors and leaves an empty config. */
     RailsPlugin plugin() {
-        RailsPlugin plugin = mock(RailsPlugin.class, CALLS_REAL_METHODS);
+        RailsPlugin plugin = TestCore.attach(mock(RailsPlugin.class, CALLS_REAL_METHODS));
         FileConfiguration[] config = {null};
         File file = folder.resolve("config.yml").toFile();
         Logger logger = Logger.getAnonymousLogger();
@@ -47,11 +47,11 @@ class BrokenFilesTest {
             @Override public void flush() { }
             @Override public void close() { }
         });
-        doReturn(folder.toFile()).when(plugin).getDataFolder();
-        doReturn(logger).when(plugin).getLogger();
-        doAnswer(call -> { config[0] = bukkitLoad(file); return null; }).when(plugin).reloadConfig();
-        doAnswer(call -> { if (config[0] == null) config[0] = bukkitLoad(file); return config[0]; }).when(plugin).getConfig();
-        doAnswer(call -> { config[0].save(file); return null; }).when(plugin).saveConfig();
+        doReturn(folder.toFile()).when(plugin.owner).getDataFolder();
+        doReturn(logger).when(plugin.owner).getLogger();
+        doAnswer(call -> { config[0] = bukkitLoad(file); return null; }).when(plugin.owner).reloadConfig();
+        doAnswer(call -> { if (config[0] == null) config[0] = bukkitLoad(file); return config[0]; }).when(plugin.owner).getConfig();
+        doAnswer(call -> { config[0].save(file); return null; }).when(plugin.owner).saveConfig();
         return plugin;
     }
 
@@ -62,18 +62,29 @@ class BrokenFilesTest {
         RailsPlugin plugin = plugin();
         for (boolean reload : new boolean[]{false, true}) {
             logged.clear();
-            assertNotNull(RailsPlugin.readConfig(plugin, reload));
+            assertNotNull(RailsPlugin.readConfig(plugin.owner, reload));
             assertArrayEquals(before, Files.readAllBytes(file), "config.yml was changed (reload=" + reload + ")");
             assertEquals(1, logged.stream().filter(r -> r.getLevel() == Level.SEVERE).count());
             assertTrue(logged.getFirst().getMessage().contains("line 4, column"), logged.getFirst().getMessage());
         }
-        verify(plugin, never()).saveConfig();
+        verify(plugin.owner, never()).saveConfig();
+    }
+
+    @Test void restartUsesLastGoodSettingsUntilOwnerRepairsFile() throws Exception {
+        Path file = folder.resolve("config.yml");
+        Files.writeString(file, "signs: {enabled: false}");
+        assertNull(RailsPlugin.readConfig(plugin().owner, false));
+        Files.writeString(file, BROKEN);
+        RailsPlugin restarted = plugin();
+        assertNotNull(RailsPlugin.readConfig(restarted.owner, false));
+        assertFalse(restarted.owner.getConfig().getBoolean("signs.enabled", true));
+        assertEquals(BROKEN, Files.readString(file));
     }
 
     @Test void givenValidConfigWithoutFavoritesLimit_whenRead_thenTheDefaultIsStillAdded() throws Exception {
         Path file = folder.resolve("config.yml");
         Files.writeString(file, "sign-header: \"[rails]\"\n", StandardCharsets.UTF_8);
-        assertNull(RailsPlugin.readConfig(plugin(), false));
+        assertNull(RailsPlugin.readConfig(plugin().owner, false));
         assertEquals(18, YamlConfiguration.loadConfiguration(file.toFile()).getInt("favorites.max-per-world"));
     }
 
@@ -87,7 +98,7 @@ class BrokenFilesTest {
         assertNotNull(problem);
         assertTrue(problem.startsWith("line 4, column "), problem);
         assertEquals(7, get(plugin, "favoritesLimit"), "the last good settings stay active");
-        verify(plugin, never()).reloadConfig();
+        verify(plugin.owner, never()).reloadConfig();
         for (String code : List.of("en", "de", "fr", "it", "pt_br", "ru", "zh_cn"))
             assertTrue(YamlConfiguration.loadConfiguration(new File("src/main/resources/lang/" + code + ".yml")).getString("config-error", "").contains("{problem}"), code);
     }

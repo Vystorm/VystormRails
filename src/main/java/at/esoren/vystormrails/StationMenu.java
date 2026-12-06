@@ -18,8 +18,7 @@ import org.bukkit.inventory.ItemStack;
 
 /**
  * One station as a chest (1.23.0): its next departures and the day ticket, for players without a Vystorm Screen.
- * Opened by a right-click on a station of the network chest; the ticket button asks for a second click before it
- * buys, as the screen asks for a confirmation.
+ * The caller supplies the return view so inspecting a station preserves the map or directory position.
  */
 final class StationMenu implements InventoryHolder {
     static final int SLOT_STATION = 4, SLOT_FIRST_DEPARTURE = 9, MAX_DEPARTURES = 9, SLOT_BACK = 18, SLOT_TICKET = 22;
@@ -27,7 +26,8 @@ final class StationMenu implements InventoryHolder {
     private final RailsPlugin plugin;
     private final UUID world;
     private final String station;
-    private boolean armed;
+    private Runnable back;
+    private int page;
     private Inventory inventory;
 
     private StationMenu(RailsPlugin plugin, Player player, String station) {
@@ -39,7 +39,12 @@ final class StationMenu implements InventoryHolder {
     @Override public Inventory getInventory() { return inventory; }
 
     static void open(RailsPlugin plugin, Player player, String station) {
+        open(plugin, player, station, () -> NetworkMenu.open(plugin, player));
+    }
+
+    static void open(RailsPlugin plugin, Player player, String station, Runnable back) {
         StationMenu menu = new StationMenu(plugin, player, station);
+        menu.back = back;
         menu.inventory = plugin.core().compat().platform().createInventory(menu, 27, plugin.lang().component(player, "map-station", "station", station));
         menu.render(player);
         player.openInventory(menu.inventory);
@@ -57,21 +62,36 @@ final class StationMenu implements InventoryHolder {
             if (board.departures().isEmpty())
                 inventory.setItem(SLOT_FIRST_DEPARTURE + 4, named(new ItemStack(Material.CLOCK), lang.component(player, "line-board-empty"), List.of()));
             int slot = SLOT_FIRST_DEPARTURE;
-            for (TrainLines.Departure d : board.departures()) {
-                if (slot >= SLOT_FIRST_DEPARTURE + MAX_DEPARTURES) break;
-                inventory.setItem(slot++, named(new ItemStack(Material.CLOCK), lang.component(player, "line-departure", "line", d.line(),
+            int pages = Math.max(1, Math.ceilDiv(board.departures().size(), MAX_DEPARTURES));
+            page = Math.clamp(page, 0, pages - 1);
+            if (page > 0) control(player, 19, Material.ARROW, "rails-prev");
+            if (page + 1 < pages) control(player, 21, Material.ARROW, "rails-next");
+            inventory.setItem(20, named(new ItemStack(Material.PAPER), lang.component(player, "rails-page", "page", page + 1, "pages", pages), List.of()));
+            for (TrainLines.Departure d : board.departures().stream().skip((long) page * MAX_DEPARTURES).limit(MAX_DEPARTURES).toList()) {
+                inventory.setItem(slot++, named(new ItemStack(Material.CLOCK), d.due() > 0
+                        ? lang.component(player, d.observed() ? "rail-running" : "rail-timetable", "time", RailsPlugin.clockTime(d.due()) + " · " + d.line(), "next", d.next())
+                        : lang.component(player, "line-departure", "line", d.line(),
                         "seconds", Long.toString(d.seconds()), "next", d.next()), List.of()));
             }
         }
+        if (RailSwitches.on(plugin.getConfig(), RailSwitches.FAVORITES))
+            control(player, 23, Material.NETHER_STAR, plugin.saved(player, station) ? "rails-saved" : "rails-save");
+        if (player.hasPermission("vystormrails.fare")) control(player, 24, Material.GOLD_INGOT, "rails-edit-fare");
+        control(player, 26, Material.MINECART, "panel-destination");
         inventory.setItem(SLOT_BACK, named(new ItemStack(Material.ARROW), lang.component(player, "panel-back"), List.of()));
         if (board != null && board.tickets()) {
             List<Component> ticket = new ArrayList<>();
-            ticket.add(board.ticketHours() > 0 ? lang.component(player, "panel-ticket-valid", "hours", board.ticketHours())
+            ticket.add(board.expiry() > 0 ? lang.component(player, "ticket-expiry", "minutes", Math.max(0, Math.ceilDiv(board.expiry() - System.currentTimeMillis(), 60_000L)), "expiry", RailsPlugin.clockTime(board.expiry()))
+                    : board.ticketHours() > 0 ? lang.component(player, "panel-ticket-valid", "hours", board.ticketHours())
                     : lang.component(player, "panel-ticket-none", "price", board.ticketPrice()));
-            ticket.add(lang.component(player, armed ? "panel-buy-ticket-again" : "panel-buy-ticket-confirm", "price", board.ticketPrice()));
-            ItemStack item = named(new ItemStack(armed ? Material.EMERALD : Material.PAPER), lang.component(player, "panel-buy-ticket"), ticket);
+            if (board.mayBuy()) ticket.add(lang.component(player, "panel-buy-ticket-confirm", "price", board.ticketPrice()));
+            ItemStack item = named(new ItemStack(Material.PAPER), lang.component(player, board.mayBuy() ? "panel-buy-ticket" : "rail-free-rider"), ticket);
             inventory.setItem(SLOT_TICKET, item);
         }
+    }
+
+    private void control(Player player, int slot, Material material, String key) {
+        inventory.setItem(slot, named(new ItemStack(material), plugin.lang().component(player, key), List.of()));
     }
 
     private ItemStack named(ItemStack item, Component name, List<Component> lore) {
@@ -86,20 +106,26 @@ final class StationMenu implements InventoryHolder {
     boolean click(Player player, int slot) {
         switch (slot) {
             case SLOT_BACK -> {
-                NetworkMenu.open(plugin, player);
+                back.run();
                 return false;
             }
             case SLOT_TICKET -> {
                 RailsPanel.Board board = plugin.board(player, station);
                 if (board == null || !board.tickets() || !player.hasPermission("vystormrails.ticket")) return true;
-                if (!armed) {
-                    armed = true;
-                } else {
-                    armed = false;
-                    plugin.ticket(player, true);
-                }
+                plugin.confirmTicket(player, () -> { if (world.equals(player.getWorld().getUID())) open(plugin, player, station, back); });
+                return false;
             }
-            default -> armed = false;
+            case 19 -> page--;
+            case 21 -> page++;
+            case 23 -> plugin.favorite(player, station);
+            case 24 -> {
+                plugin.editFare(player, station, () -> open(plugin, player, station, back));
+                return false;
+            }
+            case 26 -> {
+                if (plugin.favoriteStation(player, station) != null) plugin.setDestination(player, station);
+            }
+            default -> { }
         }
         render(player);
         return true;
@@ -118,8 +144,9 @@ final class StationMenu implements InventoryHolder {
             if (!player.hasPermission("vystormrails.use") || !menu.world.equals(player.getWorld().getUID())) return;
             int slot = event.getSlot();
             // opening another menu or paying never from inside the click event
-            plugin.getServer().getScheduler().runTask(plugin, () -> {
-                if (player.isOnline() && menu.inventory.getViewers().contains(player)) menu.click(player, slot);
+            plugin.getServer().getScheduler().runTask(plugin.owner, () -> {
+                if (player.isOnline() && player.hasPermission("vystormrails.use") && menu.world.equals(player.getWorld().getUID())
+                        && menu.inventory.getViewers().contains(player) && menu.inventory.getItem(slot) != null) menu.click(player, slot);
             });
         }
 

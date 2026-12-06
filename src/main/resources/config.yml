@@ -1,6 +1,6 @@
 # Vystorm Rails – speeds are in blocks per tick (vanilla top speed 0.4 = 29 km/h; 1.0 = 72 km/h).
-# Every feature has an on/off switch (1.21.0). A change in /vadmin features or /vadmin config applies at once; only
-# tutorial.enabled needs a server restart. Switching a feature off keeps its saved data.
+# Every feature has an on/off switch (1.21.0). A change in /vadmin features or /vadmin config applies at once.
+# Switching a feature off keeps its saved data.
 sign-header: "[rails]"
 
 # [rails] signs (station, speed, dest, switch, collect, freight). false: no sign acts on carts and new signs are not
@@ -25,12 +25,14 @@ stations:
 # other cart; lines.yml is kept.
 lines:
   enabled: true
+  # Allow a late cart to leave up to this many seconds after its slot (0–60).
+  late-grace-seconds: 0
 
 # Cart tools: /rails info and /rails blocks.
 info:
   enabled: true
 
-# Rails tutorial in the Vystorm Core main menu. A change needs a server restart.
+# Rails tutorial in the Vystorm Core main menu. Changes apply on reload without a server restart.
 tutorial:
   enabled: true
 
@@ -67,7 +69,7 @@ speed:
 collisions:
   # Ridden carts push mobs off the track instead of stopping.
   push-mobs: true
-  mob-damage: 4.0
+  mob-damage: 0.0
   # Slower carts bump into mobs as in vanilla.
   min-speed: 0.25
   # Ridden carts pass through players.

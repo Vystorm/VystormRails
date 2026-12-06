@@ -13,7 +13,7 @@ import org.bukkit.block.BlockFace;
  * Server thread.
  */
 final class RouteCache {
-    private record Entry(long revision, Optional<BlockFace> exit) {}
+    private record Entry(long revision, Optional<BlockFace> exit, String notice) {}
 
     private final Map<String, Entry> routes = new HashMap<>();
     private final int max;
@@ -27,8 +27,17 @@ final class RouteCache {
     }
 
     void put(UUID world, long revision, String key, BlockFace exit) {
+        put(world, revision, key, exit, null);
+    }
+
+    String notice(UUID world, String key) {
+        Entry entry = routes.get(world + ":" + key);
+        return entry == null ? null : entry.notice();
+    }
+
+    void put(UUID world, long revision, String key, BlockFace exit, String notice) {
         if (routes.size() >= max) routes.clear();
-        routes.put(world + ":" + key, new Entry(revision, Optional.ofNullable(exit)));
+        routes.put(world + ":" + key, new Entry(revision, Optional.ofNullable(exit), notice));
     }
 
     void clear() { routes.clear(); }

@@ -32,6 +32,8 @@ public record RailSign(Kind kind, double speed, int seconds, BlockFace direction
                 }
                 String[] parts = fourth.split("\\s+", 2);
                 BlockFace direction = Track.direction(parts[0]);
+                if (fourth.regionMatches(true, 0, "name=", 0, 5))
+                    yield new RailSign(Kind.STATION, Double.NaN, Math.clamp(seconds, 0, 600), null, fourth.substring(5).strip(), Map.of());
                 String name = direction == null ? fourth : parts.length > 1 ? parts[1] : "";
                 yield new RailSign(Kind.STATION, Double.NaN, Math.clamp(seconds, 0, 600), direction, name, Map.of());
             }
@@ -55,13 +57,16 @@ public record RailSign(Kind kind, double speed, int seconds, BlockFace direction
             }
             case "collect", "depot" -> new RailSign(Kind.COLLECT, Double.NaN, 0, null, "", Map.of());
             case "freight", "cargo" -> {
-                String mode = third.isEmpty() ? "both" : third.toLowerCase(Locale.ROOT);
+                String[] arguments = third.toLowerCase(Locale.ROOT).split("\\s+", 2);
+                String mode = third.isEmpty() ? "both" : arguments[0];
+                BlockFace face = arguments.length > 1 ? Track.direction(arguments[1]) : null;
+                if (arguments.length > 1 && face == null) yield null;
                 if (!mode.equals("load") && !mode.equals("unload") && !mode.equals("both")) yield null;
                 int seconds = 3;
                 if (!fourth.isEmpty()) {
                     try { seconds = Integer.parseInt(fourth.replaceAll("(?i)s$", "")); } catch (NumberFormatException bad) { yield null; }
                 }
-                yield new RailSign(Kind.FREIGHT, Double.NaN, Math.clamp(seconds, 0, 60), null, mode, Map.of());
+                yield new RailSign(Kind.FREIGHT, Double.NaN, Math.clamp(seconds, 0, 60), face, mode, Map.of());
             }
             default -> null;
         };

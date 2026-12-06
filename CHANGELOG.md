@@ -1,3 +1,23 @@
+## 1.25.1 — 2026-12-06
+
+- An assigned train stays on the railway when its owner leaves. Riders can save a personal destination for each world. Selecting a platform on the map keeps its coordinates, including when another station has the same name.
+- Station and signal messages reach passengers throughout a train. Timetables show UTC departure times and indicate whether a loaded cart has been seen on the line. Set `lines.late-grace-seconds` to allow a late departure.
+- Passengers see fares before departure. Every occupied car is checked after the departure is validated. An unreadable fare ledger pauses sales and edits. Failed deposits leave individual records in `unpaid-fares`.
+- Fare edits by players apply in their current world. Existing prices remain the shared fallback. Set the fare again in each world that needs its own price, including zero for free travel. Console fare commands continue to manage shared prices.
+- Use `/rails info quiet` for station sounds, `/rails info speedometer` for the speed display, and `/rails info park` to leave a personal cart parked on exit. Returned carts keep their names. Use `/rails info claim` to collect carts held while offline or short of inventory space.
+- Chain operations check ownership and area permissions at the affected carts. Owners can delegate train management with `vystormrails.train.manage`. A failed coupling attempt keeps the first selection.
+- Freight wagons work throughout a train. A freight sign accepts a container direction on line three, such as `unload east`. Two-way stops reserve part of the transfer allowance for outgoing stock and leave newly delivered items in the container.
+- Sign feedback identifies invalid instructions and conflicting stops. Use `name=West End` on line four for a station whose name starts with a direction. The map surveys loaded chunks, and old sign headers continue to work after a header change.
+- Station waits survive unloading. A missing timetable stop pauses its service until the stop is restored. Use `/rails reload` after repairing a fare ledger, timetable, rider ledger or map. A broken main configuration uses the last successful settings when available.
+- Setup explains speed caps, mob pickup and collision damage, and checks for a connected economy. The block guide follows the active settings. Tutorial changes apply on reload.
+
+## 1.25.0 (2026-12-03)
+
+- Riders can browse and search stations from the chest map, save favorites from station details, and page through departures in time order. Back restores the map view. Both menu layouts have a Hub button.
+- Train owners can build and preview a timetable by picking stops in the Lines menu. Deleting a line asks first, and stopping an unscheduled cart leaves it moving.
+- Buying a day ticket shows the price and expected expiry before charging. Removing a chest favorite asks for confirmation. Fare editors can select a station from its details or type its full name, including spaces, in the fare command.
+- Rails now starts without Vystorm Core. Copper, gold and diamond speed up minecarts, soul sand and soul soil slow them down, and carts brake before curves, slopes and track ends. Install Core 0.65.0 or newer for station signs, routes, trains, menus and settings.
+
 ## 1.24.0 (2026-11-29)
 
 - With Vystorm Core 0.74.0 or newer and Vystorm Protect, the **Plugins** section in the area menu lets you switch off cart blocks, rail signs, routing, speed adjustments, collision rules and freight transfers by area. You can also control cart returns, coupling and station fares per player in an area.

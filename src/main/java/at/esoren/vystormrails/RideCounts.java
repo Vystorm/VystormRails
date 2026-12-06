@@ -68,7 +68,7 @@ final class RideCounts {
             Path aside = files.moveAside(file);
             problem = "riders.yml could not be read and was kept as " + (aside == null ? file.getFileName() : aside.getFileName()) + " ("
                     + (broken.getMessage() == null ? broken.getClass().getSimpleName() : broken.getMessage().lines().findFirst().orElse(""))
-                    + "); rides are not counted until it is fixed and the server restarts";
+                    + "); rides are not counted until you restore riders.yml and run /rails reload";
             return;
         }
         ConfigurationSection section = yaml.getConfigurationSection("players");

@@ -41,7 +41,13 @@ final class Router {
      * when there is no junction, no way or the search gave up after {@code limit} steps.
      */
     static BlockFace exit(Grid grid, int x, int y, int z, BlockFace heading, Collection<Target> targets, int limit) {
-        if (targets.isEmpty() || !Track.horizontal(heading) || !junction(grid, x, y, z)) return null;
+        return search(grid, x, y, z, heading, targets, limit).exit();
+    }
+
+    record Turn(BlockFace exit, boolean estimated) {}
+
+    static Turn search(Grid grid, int x, int y, int z, BlockFace heading, Collection<Target> targets, int limit) {
+        if (targets.isEmpty() || !Track.horizontal(heading) || !junction(grid, x, y, z)) return new Turn(null, false);
         PriorityQueue<Node> open = new PriorityQueue<>((a, b) -> a.cost() + a.estimate() != b.cost() + b.estimate()
                 ? Integer.compare(a.cost() + a.estimate(), b.cost() + b.estimate()) : Integer.compare(b.cost(), a.cost()));
         Set<Visit> visited = new HashSet<>();
@@ -49,13 +55,13 @@ final class Router {
         int steps = 0;
         while (!open.isEmpty() && steps++ < limit) {
             Node node = open.poll();
-            if (node.heading() == null) return node.exit(); // ran into unloaded track: the best guess beyond
-            if (reached(node, targets)) return node.exit();
+            if (node.heading() == null) return new Turn(node.exit(), true); // ran into unloaded track: the best guess beyond
+            if (reached(node, targets)) return new Turn(node.exit(), false);
             if (!visited.add(new Visit(node.x(), node.y(), node.z(), node.heading()))) continue;
             for (BlockFace exit : exits(grid, node.x(), node.y(), node.z(), node.heading()))
                 step(grid, node.x(), node.y(), node.z(), exit, node.cost(), node.exit(), targets, open);
         }
-        return null;
+        return new Turn(null, false);
     }
 
     /** Ways out of this rail for a cart moving {@code heading}: at a junction every connected side but back. */

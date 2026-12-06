@@ -1,11 +1,11 @@
 name: VystormRails
 version: '${version}'
-main: at.esoren.vystormrails.RailsPlugin
+main: at.esoren.vystormrails.RailsBootstrap
 api-version: '1.20.6'
 author: Esoren
-depend: [vystorm_core]
-website: https://vystorm.net
-description: Faster minecarts, stations, destinations and switches with signs – no dependencies besides Vystorm Core.
+softdepend: [vystorm_core]
+website: https://www.spigotmc.org/resources/vystorm-core.139848/
+description: Minecart speed blocks, with stations, destinations and switches when Vystorm Core is installed.
 permissions:
   vystormrails.ticket:
     description: Buy and show day tickets (/rails ticket)
@@ -28,3 +28,6 @@ permissions:
   vystormrails.train:
     description: Couple carts into trains with a chain and uncouple them.
     default: true
+  vystormrails.train.manage:
+    description: Couple and uncouple carts belonging to other players.
+    default: false

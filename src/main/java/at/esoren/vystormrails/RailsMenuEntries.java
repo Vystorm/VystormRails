@@ -15,7 +15,7 @@ final class RailsMenuEntries {
     private RailsMenuEntries() {}
 
     static void register(RailsPlugin plugin) {
-        plugin.core().gui().playerMenu().register(plugin, PlayerMenuEntry.builder("travel-to")
+        plugin.core().gui().playerMenu().register(plugin.owner, PlayerMenuEntry.builder("travel-to")
                 .priority(230)
                 .visibleWhen((viewer, target) -> plugin.getConfig().getBoolean("routing.player-menu", true)
                         && RailSwitches.on(plugin.getConfig(), RailSwitches.DESTINATIONS)

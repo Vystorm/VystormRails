@@ -59,6 +59,92 @@ class TrainLinesTest {
         f.lines.command(f.player,"assign metro"); f.lines.command(f.player,"stop");
         assertFalse(f.lines.bound(f.cart)); assertTrue(f.data.isEmpty());
     }
+    @Test void stopLeavesUnscheduledCartAlone() throws Exception {
+        Fixture f = fixture();
+        f.lines.command(f.player, "stop");
+        verify(f.plugin, never()).cartDestination(eq(f.cart), isNull());
+        verify(f.cart, never()).setVelocity(any());
+        verify(f.plugin.lang()).send(f.player, "line-no-service");
+    }
+
+    @Test void deleteRequiresConfirmationAndRechecksOwner() throws Exception {
+        Fixture f = fixture();
+        when(f.player.isOnline()).thenReturn(true);
+        when(f.player.hasPermission("vystormrails.use")).thenReturn(true);
+        when(f.plugin.activeLines()).thenReturn(f.lines);
+        var dialogs = mock(Vystorm.vystorm_core._uiMethods.dialog.DialogInterface.class);
+        var core = f.plugin.core();
+        doReturn(dialogs).when(core).dialogs();
+        f.lines.command(f.player, "delete metro");
+        var confirm = org.mockito.ArgumentCaptor.forClass(Runnable.class);
+        verify(dialogs).confirm(any(), eq(f.player), any(), any(), confirm.capture(), any(), any());
+        assertEquals(List.of("metro"), f.lines.lineIds(f.world));
+        UUID owner = f.player.getUniqueId();
+        when(f.player.getUniqueId()).thenReturn(UUID.randomUUID());
+        confirm.getValue().run();
+        assertEquals(List.of("metro"), f.lines.lineIds(f.world));
+        when(f.player.getUniqueId()).thenReturn(owner);
+        confirm.getValue().run();
+        assertTrue(f.lines.lineIds(f.world).isEmpty());
+    }
+
+    @Test void lateServiceCanDepartWithinGraceAndRetainsItsFareStation() throws Exception {
+        Fixture f = fixture();
+        when(f.plugin.lateGraceMillis()).thenReturn(1000L);
+        f.lines.command(f.player, "assign metro");
+        assertEquals(60_200, f.lines.arrive(f.cart, "Mine", 60_200, BlockFace.EAST, .4));
+        assertEquals("Mine", f.data.get(TrainLines.STATION));
+        assertTrue(f.lines.depart(f.cart));
+        assertFalse(f.data.containsKey(TrainLines.STATION));
+    }
+
+    @Test void suspendedServiceResumesAfterStationRepair() throws Exception {
+        Fixture f = fixture();
+        f.lines.command(f.player, "assign metro");
+        f.lines.arrive(f.cart, "Mine", 60000, BlockFace.EAST, .4);
+        when(f.plugin.stationStillThere(eq(f.world), any())).thenReturn(false);
+        assertFalse(f.lines.depart(f.cart));
+        when(f.cart.isValid()).thenReturn(true);
+        when(f.plugin.stationStillThere(eq(f.world), any())).thenReturn(true);
+        f.lines.retryServices();
+        assertTrue(f.lines.bound(f.cart));
+        verify(f.plugin).lineHold(f.cart, 60000, BlockFace.EAST, .4);
+    }
+
+    @Test void repairedTimetableCanReplaceARenamedStopWithoutReassignment() throws Exception {
+        Fixture f = fixture();
+        f.lines.command(f.player, "assign metro");
+        f.lines.arrive(f.cart, "Mine", 60000, BlockFace.EAST, .4);
+        Network network = f.plugin.network(f.world);
+        network.station(new Network.Station("Quarry", 0, 64, 0));
+        assertFalse(f.lines.depart(f.cart));
+        Path file = folder.resolve("lines.yml");
+        java.nio.file.Files.writeString(file, java.nio.file.Files.readString(file).replace("Mine@", "Quarry@"));
+        when(f.cart.isValid()).thenReturn(true);
+        f.lines.reloadSuspended();
+        assertTrue(f.lines.bound(f.cart));
+        verify(f.plugin).lineHold(f.cart, 60000, BlockFace.EAST, .4);
+    }
+
+    @Test void timetableShowsWhetherAnAssignedCarIsLoaded() throws Exception {
+        Fixture f = fixture();
+        assertFalse(f.lines.board(f.world.getUID(), "Mine", 1000).getFirst().observed());
+        when(f.cart.isValid()).thenReturn(true);
+        f.lines.command(f.player, "assign metro");
+        var departure = f.lines.board(f.world.getUID(), "Mine", 1000).getFirst();
+        assertTrue(departure.observed());
+        assertEquals(60000, departure.due());
+        when(f.cart.isValid()).thenReturn(false);
+        assertFalse(f.lines.board(f.world.getUID(), "Mine", 1000).getFirst().observed());
+    }
+
+    @Test void departuresSortAcrossLineDefinitions() throws Exception {
+        Fixture f = fixture();
+        f.lines.command(f.player, "create later 60 Mine@50|Port@55");
+        assertEquals(List.of("later", "metro"), f.lines.board(f.world.getUID(), "Mine", 45000)
+                .stream().map(TrainLines.Departure::line).toList());
+    }
+
     @Test void foreignPlayersCannotDeleteLinesOrAssignSomeoneElsesCart() throws Exception {
         Fixture f = fixture(); when(f.player.getUniqueId()).thenReturn(UUID.randomUUID());
         f.lines.command(f.player,"delete metro");

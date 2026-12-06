@@ -1,6 +1,6 @@
 package at.esoren.vystormrails;
 
-import Vystorm.vystorm_core._coreMethods.dataStorage.AtomicFiles;
+import Vystorm.vystorm_core._coreMethods.dataStorage.AtomicFilesInterface;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -17,22 +17,65 @@ import org.bukkit.configuration.file.YamlConfiguration;
 final class Fares {
     private final Path file;
     private final Map<String, Double> fares = new TreeMap<>();
+    private record Platform(UUID world, String name) {
+        Platform { name = name.strip().toLowerCase(Locale.ROOT); }
+    }
+
+    private Map<Platform, Double> platforms = new HashMap<>();
     private final Map<UUID, Long> tickets = new HashMap<>();
 
-    private final Vystorm.vystorm_core._coreMethods.dataStorage.AtomicFilesInterface files;
+    private final AtomicFilesInterface files;
     /** @param files Core's file part, {@code api.data().files()} */
-    Fares(Path file, Vystorm.vystorm_core._coreMethods.dataStorage.AtomicFilesInterface files) {
+    Fares(Path file, AtomicFilesInterface files) {
+        this(file, files, YamlCheck.loadData(file, java.util.logging.Logger.getLogger("VystormRails")));
+    }
+
+    private Fares(Path file, AtomicFilesInterface files, YamlConfiguration y) {
         this.files = files;
         this.file = file;
-        if (!Files.exists(file)) return;
-        YamlConfiguration y = YamlCheck.loadData(file, java.util.logging.Logger.getLogger("VystormRails"));
         ConfigurationSection f = y.getConfigurationSection("fares");
         if (f != null) for (String key : f.getKeys(false)) {
             double amount = f.getDouble(key);
             if (Double.isFinite(amount) && amount > 0) fares.put(key, amount);
         }
+        for (Map<?, ?> row : y.getMapList("world-fares")) {
+            if (row.get("world") instanceof String world && row.get("station") instanceof String station
+                    && row.get("amount") instanceof Number amount && Double.isFinite(amount.doubleValue()) && amount.doubleValue() >= 0)
+                platforms.put(new Platform(UUID.fromString(world), station), amount.doubleValue());
+        }
         ConfigurationSection t = y.getConfigurationSection("tickets");
         if (t != null) for (String key : t.getKeys(false)) try { tickets.put(UUID.fromString(key), t.getLong(key)); } catch (IllegalArgumentException ignored) { }
+    }
+
+    static Fares open(Path file, AtomicFilesInterface storage) throws IOException {
+        if (Files.exists(file)) {
+            var yaml = new YamlConfiguration();
+            try { yaml.load(file.toFile()); }
+            catch (org.bukkit.configuration.InvalidConfigurationException failure) { throw new IOException(failure); }
+            for (String section : List.of("fares", "tickets")) {
+                if (!yaml.contains(section)) continue;
+                var rows = yaml.getConfigurationSection(section);
+                if (rows == null) throw new IOException("Invalid " + section + " section");
+                for (String name : rows.getKeys(false)) {
+                    if (section.equals("tickets")) UUID.fromString(name);
+                    if (!(rows.get(name) instanceof Number number) || !Double.isFinite(number.doubleValue()) || number.doubleValue() < 0)
+                        throw new IOException("Invalid " + section + " entry: " + name);
+                }
+            }
+            if (yaml.contains("world-fares")) {
+                var rows = yaml.getList("world-fares");
+                if (rows == null) throw new IOException("Invalid world-fares section");
+                for (Object value : rows) {
+                    if (!(value instanceof Map<?, ?> row) || !(row.get("world") instanceof String world)
+                            || !(row.get("station") instanceof String name) || name.isBlank()
+                            || !(row.get("amount") instanceof Number amount) || !Double.isFinite(amount.doubleValue()) || amount.doubleValue() < 0)
+                        throw new IOException("Invalid world fare");
+                    UUID.fromString(world);
+                }
+            }
+            return new Fares(file, storage, yaml);
+        }
+        return new Fares(file, storage);
     }
 
     static String key(String station) { return station == null ? "" : station.strip().toLowerCase(Locale.ROOT).replace('.', '_'); }
@@ -40,12 +83,35 @@ final class Fares {
     /** Fare of a station (0 = free). */
     double fare(String station) { return fares.getOrDefault(key(station), 0.0); }
 
+    double fare(UUID world, String station) {
+        return world == null ? fare(station) : platforms.getOrDefault(new Platform(world, station), fare(station));
+    }
+
+    Map<String, Double> all(UUID world) {
+        Map<String, Double> result = new TreeMap<>(fares);
+        platforms.forEach((platform, amount) -> {
+            if (platform.world().equals(world)) result.put(platform.name(), amount);
+        });
+        return result;
+    }
+
+    void set(UUID world, String station, double amount) throws IOException {
+        if (world == null) { set(station, amount); return; }
+        Map<Platform, Double> updated = new HashMap<>(platforms);
+        updated.put(new Platform(world, station), amount);
+        save(fares, updated);
+        platforms = updated;
+    }
+
     Map<String, Double> all() { return Collections.unmodifiableMap(fares); }
 
     void set(String station, double amount) throws IOException {
         if (key(station).isEmpty()) throw new IllegalArgumentException("station");
-        if (!Double.isFinite(amount) || amount <= 0) fares.remove(key(station)); else fares.put(key(station), amount);
-        save();
+        Map<String, Double> updated = new TreeMap<>(fares);
+        if (!Double.isFinite(amount) || amount <= 0) updated.remove(key(station)); else updated.put(key(station), amount);
+        save(updated, platforms);
+        fares.clear();
+        fares.putAll(updated);
     }
 
     /** End of the player's day ticket, or 0 if none is valid at {@code now}. */
@@ -57,14 +123,29 @@ final class Fares {
         long until = from + hours * 3_600_000L;
         Long old = tickets.put(player, until);
         tickets.entrySet().removeIf(e -> e.getValue() <= now);
-        try { save(); } catch (IOException failure) { if (old == null) tickets.remove(player); else tickets.put(player, old); throw failure; }
+        try { save(fares, platforms); } catch (IOException failure) { if (old == null) tickets.remove(player); else tickets.put(player, old); throw failure; }
         return until;
     }
 
-    private void save() throws IOException {
+    void recordPayout(UUID rider, String payee, double amount, String station, UUID world) throws IOException {
+        var entry = new YamlConfiguration();
+        entry.set("time", java.time.Instant.now().toString());
+        entry.set("rider", rider.toString());
+        entry.set("payee", payee);
+        entry.set("amount", amount);
+        entry.set("station", station);
+        if (world != null) entry.set("world", world.toString());
+        Path folder = file.resolveSibling("unpaid-fares");
+        Files.createDirectories(folder);
+        files.write(folder.resolve(UUID.randomUUID() + ".yml"), entry.saveToString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    private void save(Map<String, Double> prices, Map<Platform, Double> local) throws IOException {
         YamlConfiguration y = new YamlConfiguration();
         y.createSection("fares");
-        fares.forEach((station, amount) -> y.set("fares." + station, amount));
+        prices.forEach((station, amount) -> y.set("fares." + station, amount));
+        y.set("world-fares", local.entrySet().stream().map(entry -> Map.of("world", entry.getKey().world().toString(),
+                "station", entry.getKey().name(), "amount", entry.getValue())).toList());
         y.createSection("tickets");
         tickets.forEach((player, until) -> y.set("tickets." + player, until));
         Files.createDirectories(file.getParent());

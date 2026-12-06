@@ -38,6 +38,38 @@ class NetworkMenuTest {
         if (permitted && sameWorld && existing) verify(plugin).setDestination(player, "Mine");
         else verify(plugin, never()).setDestination(any(), any());
     }
+    @Test void playerCellKeepsItsStationAndOffersAllOverlappingNames() throws Exception {
+        RailsPlugin plugin = TestCore.attach(mock(RailsPlugin.class));
+        var lang = RailsPanelTest.lang();
+        when(plugin.lang()).thenReturn(lang);
+        World world = mock(World.class);
+        UUID id = UUID.randomUUID();
+        when(world.getUID()).thenReturn(id);
+        Player player = mock(Player.class);
+        when(player.getWorld()).thenReturn(world);
+        when(player.getLocation()).thenReturn(new Location(world, 0, 64, 0));
+        when(player.locale()).thenReturn(Locale.US);
+        Network network = new Network();
+        when(plugin.network(world)).thenReturn(network);
+        when(plugin.stationStillThere(eq(world), any())).thenReturn(true);
+        var farm = new Network.Station("Farm", 0, 64, 0);
+        network.station(farm);
+        var ctor = NetworkMenu.class.getDeclaredConstructor(RailsPlugin.class, Player.class);
+        ctor.setAccessible(true);
+        var menu = ctor.newInstance(plugin, player);
+        field(menu, "inventory", mock(Inventory.class));
+        try (var bukkit = mockStatic(Bukkit.class); var items = mockConstruction(org.bukkit.inventory.ItemStack.class)) {
+            bukkit.when(() -> Bukkit.getWorld(id)).thenReturn(world);
+            call(menu, "render", new Class<?>[]{Player.class}, player);
+            Map<Integer, Network.Station> slots = field(menu, "stationSlots");
+            org.junit.jupiter.api.Assertions.assertEquals(farm, slots.get(22));
+            network.station(new Network.Station("Mine", 1, 64, 0));
+            call(menu, "render", new Class<?>[]{Player.class}, player);
+            Map<Integer, List<String>> groups = field(menu, "groups");
+            org.junit.jupiter.api.Assertions.assertEquals(Set.of("Farm", "Mine"), Set.copyOf(groups.get(22)));
+        }
+    }
+
     @Test void openMapRechecksRevokedPermission() throws Exception { click(false, true, true); }
     @Test void openMapCannotSelectAnOldWorldDestination() throws Exception { click(true, false, true); }
     @Test void openMapRechecksRemovedStation() throws Exception { click(true, true, false); }

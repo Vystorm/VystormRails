@@ -80,6 +80,15 @@ class RouterTest {
         assertEquals(BlockFace.WEST, Router.exit(grid, 0, 64, 0, BlockFace.NORTH, at(-40, 64, 2), 1000));
     }
 
+    @Test void distinguishesEstimatedTurnsFromConfirmedAndUnreachableTargets() {
+        Grid grid = tee(50);
+        var far = at(40, 64, 0);
+        assertEquals(new Router.Turn(BlockFace.EAST, false), Router.search(grid, 0, 64, 0, BlockFace.NORTH, far, 1000));
+        grid.loadedTo = 3;
+        assertEquals(new Router.Turn(BlockFace.EAST, true), Router.search(grid, 0, 64, 0, BlockFace.NORTH, far, 1000));
+        assertNull(Router.search(grid, 0, 64, 0, BlockFace.NORTH, far, 0).exit());
+    }
+
     @Test void givesUpWithoutWayOrTargets() {
         Grid grid = tee(5);
         assertNull(Router.exit(grid, 0, 64, 0, BlockFace.NORTH, at(30, 64, 30), 1000));

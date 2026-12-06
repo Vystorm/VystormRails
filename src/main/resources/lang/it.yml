@@ -14,7 +14,7 @@ line-departure: "<yellow>{line}: tra {seconds}s → {next}"
 line-board-empty: "<yellow>Nessuna linea programmata serve questa stazione."
 # Italiano — UTF-8. Keep keys, placeholders and formatting tokens unchanged.
 favorites-title: <yellow>Stazioni preferite
-favorites-empty: <yellow>Nessun favorito. Uso /rails favorite NAME
+favorites-empty: "<yellow>Nessun preferito. Scegli una stazione da salvare."
 favorites-missing: <yellow>La stazione non è più conosciuta in questo mondo.
 favorites-remove: '<yellow>Fare clic con il pulsante destro del mouse: rimuovere il preferito'
 favorites-added: <yellow>Salvato {station} come preferito.
@@ -23,7 +23,7 @@ favorites-full: <yellow>Al massimo {limit} favoriti per mondo. Rimuovere uno in 
 favorites-removed: <yellow>Rimossa favorita {station}.
 speedometer: <gold>⚡ <yellow>{kmh}</yellow> km/h <gray>· max {max}
 speedometer-dest: <gold>⚡ <yellow>{kmh}</yellow> km/h <gray>· max {max} · <aqua>➜ {dest}
-speedometer-dest-distance: <gold>⚡ <yellow>{kmh}</yellow> km/h <gray>· max {max} · <aqua>➜ {dest}</aqua> <yellow>{distance}
+speedometer-dest-distance: <gold>⚡ <yellow>{kmh}</yellow> km/h <gray>· max {max} · <aqua>➜ {dest}</aqua> <yellow>in linea d’aria sul piano {distance}
   m
 arrival-title: <gold>🚉 {station}
 arrival-subtitle: <green>Hai raggiunto la tua destinazione
@@ -37,7 +37,7 @@ dest-none: <gray>Nessuna destinazione. Set uno con <yellow>/rails dest NAME</yel
 dest-cleared: <gray>Destinazione sgomberata.
 sign-header: <dark_aqua>{header}
 sign-created: '<green>Segno ferroviario creato: <yellow>{action}'
-sign-invalid: '<red>Segno ferroviario sconosciuto. Linea 2: stazione, velocità, dest, commutazione, raccolta o freight.'
+sign-invalid: '<red>Segno ferroviario sconosciuto. Linea 2: station, speed, dest, switch, collect, freight.'
 sign-denied: <red>Non si possono creare segni ferroviari.
 info: <gold>Carrozzeria <gray>– velocità <yellow>{kmh}</yellow> km/h, max {max} km/h, velocità massima {speed}, destinazione
   <aqua>{dest}</aqua>, proprietario {owner}
@@ -153,7 +153,7 @@ commands:
         aliases: []
         description: "Admin: mostra o imposta le tariffe delle stazioni"
         args:
-          station: "STATION"
+          station: "STAZIONE [IMPORTO|off]"
           amount: "AMOUNT"
       info:
         name: info
@@ -257,7 +257,7 @@ features:
   favorites: "Stazioni preferite"
   lines: "Linee con orario e tabelloni delle partenze"
   info: "Info carrello e panoramica dei blocchi (/rails info, /rails blocks)"
-  tutorial: "Tutorial nel menu principale di Core; serve un riavvio"
+  tutorial: "Tutorial nel menu principale di Core"
   cart-blocks-steer: "Sterzare sul ghiaccio con A, D, S e W"
   trains: "Treni di carrelli agganciati"
   routing: "Scambi automatici verso la destinazione"
@@ -328,3 +328,55 @@ area-flag:
   freight-desc: "In caso di divieto le fermate merci non caricano né scaricano i carrelli."
   fares: "Tariffe di stazione"
   fares-desc: "In caso di divieto il passeggero parte senza pagare la tariffa."
+
+line-no-service: "Questo carrello non ha un servizio programmato."
+line-delete-title: "Eliminare la linea {line}?"
+line-delete-impact: "Eliminare {line} cancella l’orario e ferma tutti i carrelli caricati della linea."
+line-timing: "ID di 1–24 minuscole, cifre, _ o -. Scegli 2–16 fermate distinte con tempi crescenti da 0, inferiori al ciclo di 30–86400 secondi."
+rails-prev: "Precedente"
+rails-next: "Avanti"
+rails-page: "Pagina {page} di {pages}"
+rails-save: "Salva preferito"
+rails-saved: "Salvato"
+rails-lines: "Linee"
+rails-hub: "Menu principale"
+rails-edit-fare: "Modifica tariffa"
+rails-ticket-quote: "Pagare {price} per un biglietto valido fino a circa {expiry} (UTC)?"
+rails-line-id: "ID linea"
+rails-cycle: "Ciclo (30–86400 secondi)"
+rails-offset: "Scarto in secondi ({min}–{max})"
+rails-add-stop: "Aggiungi fermata"
+rails-undo: "Rimuovi l’ultima fermata"
+rails-save-line: "Salva orario"
+
+rail-sign-placement: "Usa il lato anteriore del cartello sul supporto o due blocchi sotto il binario."
+slide-passive: "Qui i tasti di sterzo sono disabilitati."
+blocks-slide-passive: "{block} · scivolamento senza sterzo"
+blocks-spin-forward: "{block} · ruota e prosegue"
+rail-time: "Partenza {time} ({wait})"
+rail-timetable: "Orario, carrello non confermato · {time} → {next}"
+fare-preview: "Tariffa alla partenza · {fare}"
+ticket-expiry: "Biglietto · {minutes} min · {expiry}"
+rail-options: "Usa /rails info quiet o /rails info speedometer."
+rail-option: "Opzione di viaggio · {option} {state}"
+rail-stop-conflict: "I cartelli stazione e merci condividono il binario. Separa le fermate."
+rail-no-container: "Nessun contenitore accanto al binario o al supporto."
+rail-container: "Contenitore · {container} · {position}"
+rail-sign-value: "Riga {line} · {value} → {syntax}"
+rail-missing-stop: "In attesa della riparazione della stazione · {line} · {cart} · {stop}"
+rail-grace: "Tolleranza per i ritardi"
+rail-grace-desc: "Secondi dopo l’orario entro cui partire"
+rail-custom-label: "Etichetta scambio"
+rail-custom-choice: "Stazioni simili · {stations} · /rails dest ={dest}"
+rail-route-missing: "Percorso non trovato allo scambio · {dest}"
+rail-route-estimated: "Percorso stimato oltre i binari caricati · {dest}"
+rail-missing-car: "In attesa del carrello non caricato · {cart} · {position}"
+rail-free-rider: "I tuoi viaggi sono già gratuiti."
+rail-running: "Carrello in servizio · {time} → {next}"
+rail-claim: "Libera spazio e ritira i carrelli con /rails info claim"
+rail-claimed: "Carrelli ritirati · {count}"
+rail-container-empty: "Il contenitore in uscita è vuoto."
+rail-container-full: "Il contenitore di consegna è pieno."
+rail-arrival-time: "{station} · partenza {time} ({wait})"
+rail-minutes: "{minutes} min"
+rail-hours-minutes: "{hours} h {minutes} min"

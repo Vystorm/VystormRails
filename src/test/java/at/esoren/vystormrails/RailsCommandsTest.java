@@ -172,6 +172,28 @@ class RailsCommandsTest {
         verifyNoInteractions(rails);
     }
 
+    @Test void fareCompletesAndParsesSpacedNamesAndTicketOpensConfirmation() throws Exception {
+        RailsPlugin rails = TestCore.attach(mock(RailsPlugin.class));
+        Player p = player(Locale.US, "vystormrails.use", "vystormrails.fare", "vystormrails.ticket");
+        when(rails.fareStations(p)).thenReturn(List.of("Old Harbor", "Platform 9"));
+        doCallRealMethod().when(rails).fareCommand(eq(p), anyString());
+        var r = registration(rails);
+        r.execute(p, "rails", new String[]{"fare", "Old", "Harbor", "5"});
+        verify(rails).fare(p, "Old Harbor", "5");
+        r.execute(p, "rails", new String[]{"fare", "Platform", "9"});
+        verify(rails).fare(p, "Platform 9", null);
+        assertTrue(r.suggest(p, "rails", new String[]{"fare", "Old", "H"}).contains("Harbor"));
+        assertTrue(r.suggest(p, "rails", new String[]{"fare", "Old", "Harbor", ""}).contains("off"));
+        r.execute(p, "rails", new String[]{"ticket", "buy"});
+        verify(rails).confirmTicket(eq(p), any());
+        verify(rails, never()).ticket(p, true);
+    }
+
+    @Test void createCompletesOrderedStopsWithSpaces() {
+        assertEquals(List.of("Harbor@0"), LineEditor.suggest(new String[]{"line", "create", "local", "60", "Old", "H"}, List.of("Old Harbor")));
+        assertEquals(List.of("Harbor@0|Farm@1"), LineEditor.suggest(new String[]{"line", "create", "local", "60", "Old", "Harbor@0|F"}, List.of("Farm")));
+    }
+
     @Test void destinationCommandPreservesLongStationNames() throws Exception {
         RailsPlugin rails = TestCore.attach(mock(RailsPlugin.class));
         Player player = player(Locale.US, "vystormrails.use");

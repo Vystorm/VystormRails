@@ -60,10 +60,26 @@ final class YamlCheck {
         String problem = problem(file);
         if (problem == null) {
             plugin.reloadConfig();
+            if (file.isFile()) try {
+                Vystorm.vystorm_core._coreMethods.dataStorage.AtomicFilesInterface.DEFAULT.write(
+                        file.toPath().resolveSibling("config.last-good.yml"), Files.readAllBytes(file.toPath()));
+            } catch (IOException failure) { plugin.getLogger().warning("Cannot save last good settings: " + failure); }
             return null;
         }
+        boolean restored = false;
+        File previous = new File(plugin.getDataFolder(), "config.last-good.yml");
+        if (!reload && previous.isFile()) try {
+            YamlConfiguration good = new YamlConfiguration();
+            good.load(previous);
+            var active = plugin.getConfig();
+            for (String key : java.util.Set.copyOf(active.getKeys(false))) active.set(key, null);
+            for (String key : good.getKeys(true)) if (!good.isConfigurationSection(key)) active.set(key, good.get(key));
+            restored = true;
+        } catch (IOException | InvalidConfigurationException failure) {
+            plugin.getLogger().warning("Cannot read config.last-good.yml: " + failure);
+        }
         plugin.getLogger().severe("config.yml has a YAML error at " + problem + ". The file was not changed; "
-                + (reload ? "the last good settings stay active." : "the plugin runs with its default settings.")
+                + (reload ? "the last good settings stay active." : restored ? "settings from config.last-good.yml are active." : "the plugin runs with its default settings.")
                 + " Fix the file and reload.");
         return problem;
     }
@@ -90,10 +106,15 @@ final class YamlCheck {
     static Path backup(Path file, Logger log) {
         String problem = problem(file.toFile());
         if (problem == null) return null;
-        Path copy = file.resolveSibling(file.getFileName() + ".broken-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")));
+        return backup(file, log, problem);
+    }
+
+    static Path backup(Path file, Logger log, String problem) {
+        Path copy = file.resolveSibling(file.getFileName() + ".broken-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS"))
+                + "-" + java.util.UUID.randomUUID());
         try {
-            Files.copy(file, copy, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES);
-            log.severe(file.getFileName() + " has a YAML error at " + problem + "; it was copied to " + copy.getFileName() + " before it is written again.");
+            Files.copy(file, copy, StandardCopyOption.COPY_ATTRIBUTES);
+            log.severe(file.getFileName() + " could not be loaded: " + problem + ". Recovery copy: " + copy.getFileName());
             return copy;
         } catch (IOException failure) {
             log.severe(file.getFileName() + " has a YAML error at " + problem + " and could not be copied (" + failure.getMessage() + ").");

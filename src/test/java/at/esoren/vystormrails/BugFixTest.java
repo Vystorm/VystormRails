@@ -49,7 +49,7 @@ class BugFixTest {
         doReturn(server).when(plugin).getServer();
         when(server.getScheduler()).thenReturn(scheduler);
         doAnswer(invocation -> { writes.add(invocation.getArgument(1)); return null; })
-                .when(scheduler).runTaskAsynchronously(eq(plugin), any(Runnable.class));
+                .when(scheduler).runTaskAsynchronously(eq(plugin.owner), any(Runnable.class));
         field(plugin, "networks", new HashMap<>(Map.of(world, network)));
         field(plugin, "brokenNetworks", new HashSet<UUID>());
         return plugin;
@@ -154,7 +154,7 @@ class BugFixTest {
         Block block = mock(Block.class); World world = mock(World.class);
         when(block.getWorld()).thenReturn(world); when(block.getType()).thenReturn(Material.RAIL);
         when(block.getX()).thenReturn(16);
-        assertNull(RailsPlugin.railAt(block));
+        assertNull(Track.railAt(block));
         verify(block, never()).getType();
     }
 

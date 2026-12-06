@@ -12,6 +12,22 @@ final class Freight {
      * stack leaves the rest in place. Returns the number of items moved.
      */
     static int move(Inventory from, Inventory to, int limit) {
+        return move(from, to, limit, null);
+    }
+
+    static int exchange(Inventory cart, Inventory container, int limit) {
+        ItemStack[] before = container.getStorageContents();
+        int[] outgoing = new int[before.length];
+        int available = 0;
+        for (int i = 0; i < before.length; i++) if (before[i] != null && !before[i].getType().isAir()) {
+            outgoing[i] = before[i].getAmount();
+            available += outgoing[i];
+        }
+        int unloaded = move(cart, container, limit - Math.min(available, limit / 2));
+        return unloaded + move(container, cart, limit - unloaded, outgoing);
+    }
+
+    private static int move(Inventory from, Inventory to, int limit, int[] eligible) {
         if (from == null || to == null || limit <= 0) return 0;
         int moved = 0;
         ItemStack[] contents = from.getStorageContents();
@@ -19,6 +35,8 @@ final class Freight {
             ItemStack stack = contents[slot];
             if (stack == null || stack.getAmount() <= 0 || stack.getType().isAir()) continue;
             int take = Math.min(stack.getAmount(), limit - moved);
+            if (eligible != null) take = Math.min(take, eligible[slot]);
+            if (take == 0) continue;
             ItemStack offer = stack.clone();
             offer.setAmount(take);
             int left = 0;

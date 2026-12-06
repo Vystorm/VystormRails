@@ -23,8 +23,8 @@ class SignCacheTest {
         RailsPlugin plugin = TestCore.attach(mock(RailsPlugin.class, CALLS_REAL_METHODS));
         field(plugin, "signCache", new HashMap<>());
         field(plugin, "header", "[rails]");
-        doReturn("VystormRails").when(plugin).getName();
-        doReturn(true).when(plugin).isEnabled();
+        when(plugin.owner.getName()).thenReturn("VystormRails");
+        when(plugin.owner.isEnabled()).thenReturn(true);
         return plugin;
     }
 
@@ -74,6 +74,25 @@ class SignCacheTest {
         assertTrue(found.isEmpty());
         verify(flags).allowed(RailsFlags.Key.RAIL_SIGNS, at);
         assertEquals("Farm", read(plugin, sign).orElseThrow().text());
+    }
+
+    @Test void disablingActionsStillValidatesIndexedStation() throws Exception {
+        RailsPlugin plugin = plugin();
+        field(plugin, "signsOff", true);
+        Block sign = block("Central");
+        SignSide front = ((Sign) sign.getState(false)).getSide(Side.FRONT);
+        when(front.line(1)).thenReturn(Component.text("station"));
+        when(front.line(2)).thenReturn(Component.text("5"));
+        when(front.line(3)).thenReturn(Component.text("Central"));
+        var world = sign.getWorld();
+        Block rail = mock(Block.class), support = mock(Block.class), side = mock(Block.class);
+        when(world.getBlockAt(3, 64, 4)).thenReturn(rail);
+        when(rail.getRelative(org.bukkit.block.BlockFace.DOWN)).thenReturn(support);
+        when(support.getRelative(any(org.bukkit.block.BlockFace.class))).thenReturn(side);
+        when(support.getRelative(org.bukkit.block.BlockFace.DOWN)).thenReturn(sign);
+        when(side.getWorld()).thenReturn(world);
+        assertTrue(plugin.stationStillThere(world, new Network.Station("Central", 3, 64, 4)));
+        assertEquals(java.util.List.of(), BugFixTest.call(plugin, "actingSigns", new Class<?>[]{Block.class}, rail));
     }
 
     @Test void identicalCoordinatesKeepEachWorldDestination() throws Exception {

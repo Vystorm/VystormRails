@@ -86,7 +86,7 @@ class RailsPanelTest {
 
     @Test void givenEmptyFavorites_whenRendered_thenEmptyGuidanceAndNavigationRemain() throws Exception {
         JsonObject doc = write(overview(true, List.of(), null), "en");
-        assertTrue(doc.toString().contains("No favorites. Use /rails favorite NAME"));
+        assertTrue(doc.toString().contains("No favorites yet. Choose a station to save."));
         assertNull(PanelTesting.find(doc, "destination"));
         assertNull(PanelTesting.find(doc, "remove"));
         assertNotNull(PanelTesting.find(doc, "other-menu"));
@@ -179,6 +179,22 @@ class RailsPanelTest {
         when(f.player.hasPermission("vystormrails.ticket")).thenReturn(false);
         assertFalse(f.panel.act(f.player, snapshot, "ticket", null).success());
         verify(f.plugin, times(1)).ticket(f.player, true);
+    }
+
+    @Test void stationActionsUseFavoriteAndFareServicesAndExposeSavedState() throws Exception {
+        Fixture f = new Fixture(false);
+        when(f.player.hasPermission("vystormrails.fare")).thenReturn(true);
+        var snapshot = f.panel.overview(f.player);
+        assertNotNull(PanelTesting.find(write(snapshot, "en"), "save-favorite"));
+        assertNotNull(PanelTesting.find(write(snapshot, "en"), "hub"));
+        f.panel.act(f.player, snapshot, "save", null);
+        verify(f.plugin).favorite(f.player, "Central");
+        f.panel.act(f.player, snapshot, "fare", null);
+        verify(f.plugin).editFare(eq(f.player), eq("Central"), any());
+        when(f.plugin.saved(f.player, "Central")).thenReturn(true);
+        var saved = PanelTesting.find(write(f.panel.overview(f.player), "en"), "save-favorite");
+        assertEquals("Saved", PanelTesting.plain(saved.get("label")));
+        assertTrue(saved.get("disabled").getAsBoolean());
     }
 
     @Test void givenLiveFavorite_whenSelectedOrRemoved_thenExistingServicesAreUsed() throws Exception {

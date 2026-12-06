@@ -84,7 +84,7 @@ final class CartBlocks implements Listener {
 
     private record Spin(int ticksLeft, BlockFace onwards, double speed) {}
     private record Lift(int x, int z, double targetY, double step, Location exit, BlockFace onwards, double speed) {}
-    private record Signal(Block rail, BlockFace onwards, double speed, int waited) {}
+    private record Signal(Block rail, BlockFace onwards, double speed, int waited, String reason) {}
 
     private final Map<Material, Double> ground = new EnumMap<>(Material.class);
     private final Set<Material> floatOn = EnumSet.noneOf(Material.class);
@@ -154,6 +154,9 @@ final class CartBlocks implements Listener {
     }
 
     /** The cart blocks switched on, in order, as {language key, block names} for {@code /rails blocks}. */
+    boolean steeringAvailable() { return steer && CartCompat.hasMethod(Player.class, "getCurrentInput"); }
+    boolean reverses() { return spinReverse; }
+
     List<String[]> describe() {
         List<String[]> lines = new ArrayList<>();
         Set<Material> slide = new TreeSet<>(), stick = new TreeSet<>();
@@ -205,7 +208,7 @@ final class CartBlocks implements Listener {
         if (!(event.getVehicle() instanceof Minecart cart) || busy(cart.getUniqueId())) return;
         Location from = event.getFrom(), to = event.getTo();
         if (from.getBlockX() == to.getBlockX() && from.getBlockY() == to.getBlockY() && from.getBlockZ() == to.getBlockZ()) return;
-        Block rail = RailsPlugin.railAt(to.getBlock());
+        Block rail = Track.railAt(to.getBlock());
         Vector velocity = cart.getVelocity();
         if (trains != null && trains.coupled(cart.getUniqueId())) {
             // Trains only obey signals (at the front); jump, bounce, shift, spin, elevator and float are for single carts.
@@ -221,7 +224,7 @@ final class CartBlocks implements Listener {
             return;
         }
         // Leaving the track over a jump block: up into the air, and far.
-        Block left = RailsPlugin.railAt(from.getBlock());
+        Block left = Track.railAt(from.getBlock());
         double horizontal = Math.hypot(velocity.getX(), velocity.getZ());
         if (left != null && horizontal >= jumpMin && launches(left)) {
             cart.setVelocity(velocity.setY(Math.max(velocity.getY(), 0) + jumpPower + horizontal * jumpFactor));
@@ -244,7 +247,7 @@ final class CartBlocks implements Listener {
         Double keep = ground.get(surface.getType());
         if (keep != null && permitted(surface)) {
             cart.setDerailedVelocityMod(new Vector(keep, keep, keep));
-            changed.add(cart.getUniqueId());
+            if (changed.add(cart.getUniqueId()) && keep >= 0.5 && !steeringAvailable()) tellRiders(cart, "slide-passive");
         } else if (cart.isOnGround() && changed.remove(cart.getUniqueId())) {
             restore(cart);
         }
@@ -252,7 +255,7 @@ final class CartBlocks implements Listener {
 
     private void onRail(Minecart cart, Block rail, BlockFace heading, Vector velocity) {
         Block ahead = rail.getRelative(heading);
-        boolean end = RailsPlugin.loaded(ahead) && RailsPlugin.railAt(ahead) == null && RailsPlugin.railAt(ahead.getRelative(BlockFace.DOWN)) == null;
+        boolean end = Track.loaded(ahead) && Track.railAt(ahead) == null && Track.railAt(ahead.getRelative(BlockFace.DOWN)) == null;
         double speed = Math.hypot(velocity.getX(), velocity.getZ());
         if (end && bounceBlock != null && ahead.getType() == bounceBlock && permitted(ahead)) {
             cart.setVelocity(velocity.multiply(-bounceKeep));
@@ -269,15 +272,17 @@ final class CartBlocks implements Listener {
         }
         if (shiftBlock != null) {
             for (BlockFace side : new BlockFace[] {left(heading), left(heading).getOppositeFace()}) {
-                if (!RailsPlugin.loaded(rail.getRelative(side)) || rail.getRelative(side).getType() != shiftBlock || !permitted(rail.getRelative(side))) continue;
+                if (!Track.loaded(rail.getRelative(side)) || rail.getRelative(side).getType() != shiftBlock || !permitted(rail.getRelative(side))) continue;
                 BlockFace away = side.getOppositeFace();
                 for (int n = 1; n <= shiftRange; n++) {
                     Block target = rail.getRelative(away, n);
-                    if (!RailsPlugin.loaded(target)) break;
-                    if (!RailsPlugin.isRail(target.getType())) {
+                    if (!Track.loaded(target)) break;
+                    if (!Track.isRail(target.getType())) {
                         if (target.getType().isSolid()) break;
                         continue;
                     }
+                    if (!(target.getBlockData() instanceof org.bukkit.block.data.Rail landing)
+                            || !parallel(landing.getShape(), heading)) continue;
                     Location to = cart.getLocation().add(away.getModX() * n, 0, away.getModZ() * n);
                     compat.passengers().teleportRetainingPassengers(cart, to);
                     cart.setVelocity(velocity);
@@ -289,6 +294,14 @@ final class CartBlocks implements Listener {
         }
     }
 
+    static boolean parallel(org.bukkit.block.data.Rail.Shape shape, BlockFace heading) {
+        return switch (shape) {
+            case NORTH_SOUTH, ASCENDING_NORTH, ASCENDING_SOUTH -> heading == BlockFace.NORTH || heading == BlockFace.SOUTH;
+            case EAST_WEST, ASCENDING_EAST, ASCENDING_WEST -> heading == BlockFace.EAST || heading == BlockFace.WEST;
+            default -> false;
+        };
+    }
+
     /** Signal rail: the cart waits while the signal says stop. False when this rail is no signal. */
     private boolean signal(Minecart cart, Block rail, BlockFace heading, double speed) {
         if (signalBlock == null || rail.getRelative(BlockFace.DOWN).getType() != signalBlock
@@ -297,7 +310,7 @@ final class CartBlocks implements Listener {
         String stop = onwards == null ? null : signalStop(cart, rail, onwards);
         if (stop != null) {
             hold(cart, rail);
-            signals.put(cart.getUniqueId(), new Signal(rail, onwards, Math.max(speed, 0.3), 0));
+            signals.put(cart.getUniqueId(), new Signal(rail, onwards, Math.max(speed, 0.3), 0, stop));
             tellRiders(cart, stop);
             rail.getWorld().playSound(rail.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.6f, 0.7f);
         }
@@ -324,8 +337,8 @@ final class CartBlocks implements Listener {
                 for (BlockFace face : SIDES) {
                     if (face == heading.getOppositeFace()) continue;
                     Block exit = level.getRelative(face);
-                    if (!RailsPlugin.loaded(exit)) continue;
-                    if (!RailsPlugin.isRail(exit.getType())) continue;
+                    if (!Track.loaded(exit)) continue;
+                    if (!Track.isRail(exit.getType())) continue;
                     int distance = Math.abs(exit.getY() - rail.getY());
                     int bestDistance = best == null ? -1 : Math.abs(best.getY() - rail.getY());
                     if (distance > bestDistance || distance == bestDistance && face == heading) { best = exit; bestFace = face; }
@@ -353,9 +366,9 @@ final class CartBlocks implements Listener {
         for (int i = 0; i < clearAhead && heading != null; i++) {
             Block side = at.getRelative(heading);
             if (!side.getWorld().isChunkLoaded(side.getX() >> 4, side.getZ() >> 4)) break;
-            Block next = RailsPlugin.railAt(side);
-            if (next == null) next = RailsPlugin.railAt(side.getRelative(BlockFace.UP));
-            if (next == null) next = RailsPlugin.railAt(side.getRelative(BlockFace.DOWN));
+            Block next = Track.railAt(side);
+            if (next == null) next = Track.railAt(side.getRelative(BlockFace.UP));
+            if (next == null) next = Track.railAt(side.getRelative(BlockFace.DOWN));
             if (next == null) break;
             for (Minecart other : compat.platform().getNearbyEntitiesByType(next.getWorld(), Minecart.class, next.getLocation().add(0.5, 0.5, 0.5), 0.4, 0.8, 0.4))
                 if (!other.getUniqueId().equals(cart.getUniqueId()) && (trains == null || !trains.sameTrain(cart.getUniqueId(), other.getUniqueId())))
@@ -367,6 +380,13 @@ final class CartBlocks implements Listener {
     }
 
     private void tellRiders(Minecart cart, String key) {
+        tellCar(cart, key);
+        if (trains != null && trains.coupled(cart.getUniqueId()))
+            for (UUID id : trains.train(cart.getUniqueId()))
+                if (!id.equals(cart.getUniqueId()) && Bukkit.getEntity(id) instanceof Minecart other) tellCar(other, key);
+    }
+
+    private void tellCar(Minecart cart, String key) {
         for (Entity rider : cart.getPassengers()) if (rider instanceof Player player) notice.accept(player, key);
     }
 
@@ -470,7 +490,7 @@ final class CartBlocks implements Listener {
             int waited = signal.waited() + 1;
             if (waited % 5 == 0) {
                 Block rail = signal.rail();
-                boolean gone = signalBlock == null || !RailsPlugin.isRail(rail.getType()) || rail.getRelative(BlockFace.DOWN).getType() != signalBlock
+                boolean gone = signalBlock == null || !Track.isRail(rail.getType()) || rail.getRelative(BlockFace.DOWN).getType() != signalBlock
                         || !permitted(rail.getRelative(BlockFace.DOWN));
                 String stop = gone ? null : signalStop(cart, rail, signal.onwards());
                 if (stop == null) {
@@ -479,10 +499,11 @@ final class CartBlocks implements Listener {
                     rail.getWorld().playSound(rail.getLocation(), Sound.BLOCK_NOTE_BLOCK_BELL, 0.6f, 1.4f);
                     continue;
                 }
-                if (waited % 20 == 0) tellRiders(cart, stop);
+                if (!stop.equals(signal.reason()) || waited % 600 == 0) tellRiders(cart, stop);
+                signal = new Signal(rail, signal.onwards(), signal.speed(), waited, stop);
             }
             cart.setVelocity(new Vector());
-            entry.setValue(new Signal(signal.rail(), signal.onwards(), signal.speed(), waited));
+            entry.setValue(new Signal(signal.rail(), signal.onwards(), signal.speed(), waited, signal.reason()));
         }
     }
 
@@ -492,7 +513,7 @@ final class CartBlocks implements Listener {
             Block at = cart.getLocation().getBlock();
             Block fluid = floatBlock(at);
             boolean denied = fluid != null && !permitted(fluid);
-            if (fluid == null || denied || RailsPlugin.railAt(at) != null) {
+            if (fluid == null || denied || Track.railAt(at) != null) {
                 it.remove();
                 cart.setGravity(true);
                 fire.suppress(cart, false);
@@ -535,7 +556,7 @@ final class CartBlocks implements Listener {
     private void tickSteering(Collection<? extends Player> players) {
         for (Player player : players) {
             if (!(player.getVehicle() instanceof Minecart cart) || !changed.contains(cart.getUniqueId()) || !cart.isOnGround()) continue;
-            if (RailsPlugin.railAt(cart.getLocation().getBlock()) != null || floating.contains(cart.getUniqueId())) continue;
+            if (Track.railAt(cart.getLocation().getBlock()) != null || floating.contains(cart.getUniqueId())) continue;
             if (!permitted(slideBlock(cart.getLocation().getBlock()))) {
                 changed.remove(cart.getUniqueId());
                 restore(cart);

@@ -45,6 +45,7 @@ final class Trains implements Listener {
     private final Lang lang;
     private final NamespacedKey linksKey;
     private final Couplings couplings = new Couplings();
+    private final Set<UUID> missingNotified = new HashSet<>();
     private final Map<UUID, Selection> selected = new HashMap<>();
     private final Map<UUID, Location> lastSeen = new HashMap<>();
     private final Set<UUID> trailing = new HashSet<>();
@@ -118,12 +119,14 @@ final class Trains implements Listener {
         if (!enabled || event.getHand() != EquipmentSlot.HAND || !(event.getRightClicked() instanceof Minecart cart)) return;
         Player player = event.getPlayer();
         if (!couplers.contains(player.getInventory().getItemInMainHand().getType())) return;
-        if (!player.isSneaking() && !flags.allowedOrTell(RailsFlags.Key.TRAINS, player, cart.getLocation())) return;
+        if (!flags.allowedOrTell(RailsFlags.Key.TRAINS, player, cart.getLocation())) return;
         if (!player.hasPermission("vystormrails.train")) { event.setCancelled(true); lang.send(player, "denied"); return; }
+        if (!ownsOrManages(player, cart)) return;
         UUID id = cart.getUniqueId();
         if (player.isSneaking()) {
             event.setCancelled(true);
             selected.remove(player.getUniqueId());
+            if (!maySplitNeighbours(player, cart)) return;
             if (uncouple(cart)) {
                 lang.send(player, "train-uncoupled");
                 cart.getWorld().playSound(cart.getLocation(), Sound.BLOCK_CHAIN_BREAK, 0.8f, 1f);
@@ -133,7 +136,7 @@ final class Trains implements Listener {
         Selection selection = selected.get(player.getUniqueId());
         Minecart first = selection != null && selection.until() > System.currentTimeMillis() && Bukkit.getEntity(selection.cart()) instanceof Minecart other
                 && other.isValid() && !other.getUniqueId().equals(id) ? other : null;
-        if (first != null && !flags.allowedOrTell(RailsFlags.Key.TRAINS, player, first.getLocation())) return;
+        if (first != null && !mayLink(player, first)) return;
         event.setCancelled(true);
         if (first == null) {
             selected.put(player.getUniqueId(), new Selection(id, System.currentTimeMillis() + 30_000));
@@ -142,7 +145,6 @@ final class Trains implements Listener {
             player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.4f, 1.4f);
             return;
         }
-        selected.remove(player.getUniqueId());
         if (first.getWorld() != cart.getWorld() || first.getLocation().distance(cart.getLocation()) > reach) {
             lang.send(player, "train-too-far", "distance", Long.toString(Math.round(reach)));
             return;
@@ -156,6 +158,7 @@ final class Trains implements Listener {
             }, "max", Integer.toString(maxLength));
             return;
         }
+        selected.remove(player.getUniqueId());
         couplings.link(first.getUniqueId(), id);
         store(first);
         store(cart);
@@ -180,6 +183,31 @@ final class Trains implements Listener {
         trailing.remove(cart.getUniqueId());
         lastSeen.remove(cart.getUniqueId());
         return true;
+    }
+
+    boolean maySplit(Player player, Minecart cart) {
+        return mayLink(player, cart) && maySplitNeighbours(player, cart);
+    }
+
+    private boolean maySplitNeighbours(Player player, Minecart cart) {
+        for (UUID neighbour : couplings.neighbours(cart.getUniqueId())) {
+            if (!(Bukkit.getEntity(neighbour) instanceof Minecart member)) { lang.send(player, "denied"); return false; }
+            if (!mayLink(player, member)) return false;
+        }
+        return true;
+    }
+
+    private boolean mayLink(Player player, Minecart cart) {
+        if (!flags.allowedOrTell(RailsFlags.Key.TRAINS, player, cart.getLocation())) return false;
+        return ownsOrManages(player, cart);
+    }
+
+    private boolean ownsOrManages(Player player, Minecart cart) {
+        String owner = cart.getPersistentDataContainer().get(new NamespacedKey(plugin, "owner"), PersistentDataType.STRING);
+        if (owner == null || owner.equals(player.getUniqueId().toString()) || player.hasPermission("vystormrails.admin")
+                || player.hasPermission("vystormrails.train.manage")) return true;
+        lang.send(player, "denied");
+        return false;
     }
 
     private void store(Minecart cart) {
@@ -233,10 +261,18 @@ final class Trains implements Listener {
                 else { complete = false; forgetIfGone(id); }
             }
             if (!complete) { // part of the train is in an unloaded chunk: wait until it is back
+                for (UUID id : ids) if (lastSeen.containsKey(id) && carts.stream().noneMatch(member -> member.getUniqueId().equals(id)) && missingNotified.add(id)) {
+                    Location last = lastSeen.get(id);
+                    String position = last.getBlockX() + ", " + last.getBlockY() + ", " + last.getBlockZ();
+                    plugin.getLogger().info("Train waiting for car " + id + " near " + last.getWorld().getName() + " " + position);
+                    for (Minecart car : carts) for (Entity rider : car.getPassengers())
+                        if (rider instanceof Player player) lang.send(player, "rail-missing-car", "cart", id, "position", position);
+                }
                 for (Minecart cart : carts) cart.setVelocity(new Vector());
                 for (UUID id : ids) if (trailing.contains(id)) nowTrailing.add(id);
                 continue;
             }
+            missingNotified.removeAll(ids);
             for (UUID id : ids) couplings.present(id);
             if (!checkLinks(carts)) continue;
             run(carts, nowTrailing);
@@ -265,6 +301,7 @@ final class Trains implements Listener {
             if (Bukkit.getEntity(partner) instanceof Minecart other) store(other);
             if (!couplings.coupled(partner)) lastSeen.remove(partner);
         }
+        missingNotified.remove(id);
         lastSeen.remove(id);
         trailing.remove(id);
     }
@@ -278,6 +315,7 @@ final class Trains implements Listener {
             if (Bukkit.getEntity(partner) instanceof Minecart other && !other.getUniqueId().equals(id)) store(other);
             if (!couplings.coupled(partner)) lastSeen.remove(partner);
         }
+        missingNotified.remove(id);
         lastSeen.remove(id);
         trailing.remove(id);
     }

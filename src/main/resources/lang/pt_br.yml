@@ -14,7 +14,7 @@ line-departure: "<yellow>{line}: em {seconds}s → {next}"
 line-board-empty: "<yellow>Nenhuma linha programada atende esta estação."
 # Português (Brasil) — UTF-8. Keep keys, placeholders and formatting tokens unchanged.
 favorites-title: <yellow>Estações favoritas
-favorites-empty: <yellow>Sem favoritos. Use /rails favorite NAME
+favorites-empty: "<yellow>Nenhum favorito. Escolha uma estação para salvar."
 favorites-missing: <yellow>A estação não é mais conhecida neste mundo.
 favorites-remove: '<yellow>Clique com o botão direito: remover o favorito'
 favorites-added: <yellow>Salvou {station} como favorito.
@@ -23,7 +23,7 @@ favorites-full: <yellow>No máximo {limit} Favoritos por mundo. Remova um em /ra
 favorites-removed: <yellow>Retirado {station} favoritos.
 speedometer: <gold>⚡ <yellow>{kmh}</yellow> km/h <gray>No máximo {max}
 speedometer-dest: <gold>⚡ <yellow>{kmh}</yellow> km/h <gray>No máximo {max} <aqua>➜ {dest}
-speedometer-dest-distance: <gold>⚡ <yellow>{kmh}</yellow> km/h <gray>No máximo {max} <aqua>➜ {dest}</aqua> <yellow>{distance}
+speedometer-dest-distance: <gold>⚡ <yellow>{kmh}</yellow> km/h <gray>No máximo {max} <aqua>➜ {dest}</aqua> <yellow>em linha reta na horizontal {distance}
   m
 arrival-title: <gold>🚉 {station}
 arrival-subtitle: <green>Você chegou ao seu destino
@@ -37,7 +37,7 @@ dest-none: <gray>Sem destino. Defina um com <yellow>/rails dest NAME</yellow>; M
 dest-cleared: <gray>Destino limpo.
 sign-header: <dark_aqua>{header}
 sign-created: '<green>Sinal de trem criado: <yellow>{action}'
-sign-invalid: '<red>Sinal de trem desconhecido. Linha 2: estação, velocidade, destino, interruptor, coleta ou freight.'
+sign-invalid: '<red>Sinal de trem desconhecido. Linha 2: station, speed, dest, switch, collect, freight.'
 sign-denied: <red>Você não pode criar sinais de trem.
 info: <gold>Minecart <gray>- Velocidade <yellow>{kmh}</yellow> km/h, max {max} km/h, velocidade máxima própria {speed}, destino
   <aqua>{dest}</aqua>, proprietário {owner}
@@ -153,7 +153,7 @@ commands:
         aliases: []
         description: "Admin: ver ou definir tarifas das estações"
         args:
-          station: "STATION"
+          station: "ESTAÇÃO [VALOR|off]"
           amount: "AMOUNT"
       info:
         name: info
@@ -257,7 +257,7 @@ features:
   favorites: "Estações favoritas"
   lines: "Linhas com horário e quadros de partida"
   info: "Informações do carrinho e visão dos blocos (/rails info, /rails blocks)"
-  tutorial: "Tutorial no menu principal do Core; precisa de reinício"
+  tutorial: "Tutorial no menu principal do Core"
   cart-blocks-steer: "Dirigir no gelo com A, D, S e W"
   trains: "Trens de carrinhos engatados"
   routing: "Desvios automáticos rumo ao destino"
@@ -328,3 +328,55 @@ area-flag:
   freight-desc: "Quando a opção é negada, as paradas de carga não carregam nem descarregam os carrinhos."
   fares: "Tarifas de estação"
   fares-desc: "Quando a opção é negada, o passageiro parte sem pagar a tarifa."
+
+line-no-service: "Este carrinho não tem serviço programado."
+line-delete-title: "Excluir a linha {line}?"
+line-delete-impact: "Excluir {line} apaga os horários e para todos os carrinhos carregados dessa linha."
+line-timing: "Use um ID de 1–24 letras minúsculas, dígitos, _ ou -. Escolha 2–16 paradas distintas com tempos crescentes a partir de 0, menores que o ciclo de 30–86400 segundos."
+rails-prev: "Anterior"
+rails-next: "Próxima"
+rails-page: "Página {page} de {pages}"
+rails-save: "Salvar favorito"
+rails-saved: "Salvo"
+rails-lines: "Linhas"
+rails-hub: "Menu principal"
+rails-edit-fare: "Editar tarifa"
+rails-ticket-quote: "Pagar {price} por um bilhete válido até aproximadamente {expiry} (UTC)?"
+rails-line-id: "ID da linha"
+rails-cycle: "Ciclo (30–86400 segundos)"
+rails-offset: "Tempo em segundos ({min}–{max})"
+rails-add-stop: "Adicionar parada"
+rails-undo: "Remover última parada"
+rails-save-line: "Salvar horários"
+
+rail-sign-placement: "Use a frente da placa no suporte ou dois blocos abaixo do trilho."
+slide-passive: "As teclas de direção estão indisponíveis aqui."
+blocks-slide-passive: "{block} · desliza sem direção"
+blocks-spin-forward: "{block} · gira e segue em frente"
+rail-time: "Partida {time} ({wait})"
+rail-timetable: "Horário, carrinho não confirmado · {time} → {next}"
+fare-preview: "Tarifa na partida · {fare}"
+ticket-expiry: "Bilhete · {minutes} min · {expiry}"
+rail-options: "Use /rails info quiet ou /rails info speedometer."
+rail-option: "Opção da viagem · {option} {state}"
+rail-stop-conflict: "As placas de estação e carga compartilham este trilho. Separe as paradas."
+rail-no-container: "Nenhum contêiner ao lado do trilho ou suporte."
+rail-container: "Contêiner · {container} · {position}"
+rail-sign-value: "Linha {line} · {value} → {syntax}"
+rail-missing-stop: "Aguardando reparo da estação · {line} · {cart} · {stop}"
+rail-grace: "Tolerância de atraso"
+rail-grace-desc: "Segundos após o horário em que se permite a partida"
+rail-custom-label: "Rótulo de desvio"
+rail-custom-choice: "Estações semelhantes · {stations} · /rails dest ={dest}"
+rail-route-missing: "Rota não encontrada no desvio · {dest}"
+rail-route-estimated: "Rota estimada além dos trilhos carregados · {dest}"
+rail-missing-car: "Aguardando carrinho não carregado · {cart} · {position}"
+rail-free-rider: "Suas viagens já são gratuitas."
+rail-running: "Carrinho em serviço · {time} → {next}"
+rail-claim: "Abra espaço e recolha os carrinhos com /rails info claim"
+rail-claimed: "Carrinhos recolhidos · {count}"
+rail-container-empty: "O contêiner de saída está vazio."
+rail-container-full: "O contêiner de entrega está cheio."
+rail-arrival-time: "{station} · partida {time} ({wait})"
+rail-minutes: "{minutes} min"
+rail-hours-minutes: "{hours} h {minutes} min"

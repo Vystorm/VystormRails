@@ -73,6 +73,42 @@ class FarePayeePlatformTest {
         verify(economy).deposit(owner, 3.0);
     }
 
+    @Test void ticketExtensionQuotesExpiryAndChargesOnlyOnConfirmation(@TempDir Path dir) throws Exception {
+        RailsPlugin plugin = mock(RailsPlugin.class, CALLS_REAL_METHODS);
+        Fares fares = new Fares(dir.resolve("fares.yml"), Vystorm.vystorm_core._coreMethods.dataStorage.AtomicFilesInterface.DEFAULT);
+        Player rider = mock(Player.class);
+        UUID id = UUID.randomUUID();
+        when(rider.getUniqueId()).thenReturn(id);
+        when(rider.hasPermission(anyString())).thenReturn(true);
+        long now = System.currentTimeMillis();
+        long prior = fares.buy(id, now, 24);
+        var config = new YamlConfiguration();
+        doReturn(config).when(plugin).getConfig();
+        API core = mock(API.class);
+        var dialogs = mock(Vystorm.vystorm_core._uiMethods.dialog.DialogInterface.class);
+        when(core.dialogs()).thenReturn(dialogs);
+        var vault = mock(VaultInterface.class);
+        when(core.vault()).thenReturn(vault);
+        when(vault.isEconomyAvailable()).thenReturn(true);
+        when(vault.has(rider, 50)).thenReturn(true);
+        when(vault.format(50)).thenReturn("50 coins");
+        when(vault.withdraw(rider, 50)).thenReturn(new VaultInterface.Transaction(true, 50, 0, null));
+        set(plugin, "core", core);
+        set(plugin, "fares", fares);
+        var lang = mock(Lang.class);
+        set(plugin, "lang", lang);
+        plugin.confirmTicket(rider, () -> {});
+        verify(lang).plain(rider, "rails-ticket-quote", "price", "50 coins", "expiry",
+                java.time.Instant.ofEpochMilli(prior + 86_400_000L).toString());
+        var confirm = org.mockito.ArgumentCaptor.forClass(Runnable.class);
+        verify(dialogs).confirm(any(), eq(rider), any(), any(), confirm.capture(), any(), any());
+        verify(vault, never()).withdraw(any(), anyDouble());
+        assertEquals(prior, fares.ticket(id, now));
+        confirm.getValue().run();
+        verify(vault).withdraw(rider, 50);
+        assertEquals(prior + 86_400_000L, fares.ticket(id, now));
+    }
+
     private static void set(Object target, String name, Object value) throws Exception {
         var field = RailsPlugin.class.getDeclaredField(name);
         field.setAccessible(true);

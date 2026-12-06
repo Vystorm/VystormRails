@@ -2,7 +2,6 @@ package at.esoren.vystormrails;
 
 import java.util.List;
 import java.util.UUID;
-import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -20,6 +19,7 @@ final class FavoritesMenu implements InventoryHolder {
     private final UUID owner, world;
     private List<String> names;
     private Inventory inventory;
+    private int page;
 
     private FavoritesMenu(RailsPlugin plugin, Player player) {
         this.plugin = plugin;
@@ -39,8 +39,9 @@ final class FavoritesMenu implements InventoryHolder {
     private void render(Player player) {
         names = Favorites.read(player, world);
         inventory.clear();
-        for (int slot = 0; slot < Math.min(54, names.size()); slot++) {
-            String name = names.get(slot);
+        page = Math.clamp(page, 0, Math.max(0, (names.size() - 1) / 45));
+        for (int slot = 0; slot < Math.min(45, names.size() - page * 45); slot++) {
+            String name = names.get(page * 45 + slot);
             var at = player.getLocation();
             Network.Station station = plugin.network(player.getWorld()).nearest(name, at.getBlockX(), at.getBlockZ());
             boolean known = station != null;
@@ -57,6 +58,11 @@ final class FavoritesMenu implements InventoryHolder {
             });
             inventory.setItem(slot, item);
         }
+        button(player, 45, Material.COMPASS, "map-title");
+        button(player, 47, Material.BOOK, "panel-stations");
+        button(player, 49, Material.COMPASS, "rails-hub");
+        if (page > 0) button(player, 52, Material.ARROW, "rails-prev");
+        if ((page + 1) * 45 < names.size()) button(player, 53, Material.ARROW, "rails-next");
         if (names.isEmpty()) {
             ItemStack item = new ItemStack(Material.PAPER);
             plugin.core().compat().platform().editMeta(item, meta -> plugin.core().compat().platform().displayName(meta, plugin.lang().component(player, "favorites-empty")));
@@ -64,17 +70,38 @@ final class FavoritesMenu implements InventoryHolder {
         }
     }
 
+    private void button(Player player, int slot, Material material, String key) {
+        ItemStack item = new ItemStack(material);
+        var platform = plugin.core().compat().platform();
+        platform.editMeta(item, meta -> platform.displayName(meta, plugin.lang().component(player, key)));
+        inventory.setItem(slot, item);
+    }
+
     void select(Player player, int slot, boolean remove) {
         if (!owner.equals(player.getUniqueId()) || !world.equals(player.getWorld().getUID()) || !player.hasPermission("vystormrails.use")) return;
-        if (slot < 0 || slot >= names.size() || slot >= 54) return;
-        String name = names.get(slot);
+        if (slot == 45) { plugin.openNetwork(player); return; }
+        if (slot == 47 || (slot == 22 && names.isEmpty())) {
+            StationPicker.directory(plugin, player, plugin.stationNames(player), () -> plugin.openFavorites(player)); return;
+        }
+        if (slot == 49) { player.performCommand("vmenu"); return; }
+        if (slot == 52 || slot == 53) { page += slot == 52 ? -1 : 1; render(player); return; }
+        if (slot < 0 || slot >= 45 || page * 45 + slot >= names.size()) return;
+        String name = names.get(page * 45 + slot);
         List<String> saved = Favorites.read(player, world);
         if (!saved.contains(name)) return;
         if (remove) {
-            saved.remove(name);
-            Favorites.save(player, world, saved);
-            plugin.lang().send(player, "favorites-removed", "station", name);
-            render(player);
+            Runnable back = () -> plugin.openFavorites(player);
+            plugin.core().dialogs().confirm(plugin.owner, player, plugin.lang().plain(player, "panel-remove"),
+                    plugin.lang().plain(player, "panel-remove-confirm", "station", name), () -> {
+                        if (!world.equals(player.getWorld().getUID()) || !player.hasPermission("vystormrails.use")) return;
+                        List<String> current = Favorites.read(player, world);
+                        if (current.remove(name)) {
+                            Favorites.save(player, world, current);
+                            plugin.lang().send(player, "favorites-removed", "station", name);
+                        }
+                        back.run();
+                    }, back, p -> p.isOnline() && world.equals(p.getWorld().getUID()) && p.hasPermission("vystormrails.use")
+                            && RailSwitches.on(plugin.getConfig(), RailSwitches.FAVORITES));
         } else {
             Network.Station station = plugin.favoriteStation(player, name);
             if (station == null) {
@@ -90,8 +117,13 @@ final class FavoritesMenu implements InventoryHolder {
             if (!(event.getView().getTopInventory().getHolder() instanceof FavoritesMenu menu)) return;
             event.setCancelled(true);
             if (event.getClickedInventory() != event.getView().getTopInventory() || !(event.getWhoClicked() instanceof Player player)) return;
-            if (event.getClick() == ClickType.LEFT || event.getClick() == ClickType.RIGHT)
-                menu.select(player, event.getSlot(), event.getClick() == ClickType.RIGHT);
+            if (event.getClick() != ClickType.LEFT && event.getClick() != ClickType.RIGHT) return;
+            int slot = event.getSlot();
+            boolean right = event.getClick() == ClickType.RIGHT;
+            menu.plugin.getServer().getScheduler().runTask(menu.plugin.owner, () -> {
+                if (menu.inventory.getViewers().contains(player) && menu.inventory.getItem(slot) != null)
+                    menu.select(player, slot, right);
+            });
         }
 
         @EventHandler public void onDrag(InventoryDragEvent event) {

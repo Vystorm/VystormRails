@@ -73,6 +73,8 @@ final class Network {
         return removed;
     }
 
+    Station stationAt(long key) { return stations.get(key); }
+
     Collection<Station> stations() { return stations.values(); }
 
     /** The named station closest to (x, z), or null when there is none. */
@@ -158,6 +160,11 @@ final class Network {
         return bytes.toByteArray();
     }
 
+    void mergeSurvey(Network survey) {
+        for (long column : survey.rails) add((int) (column >> 32), (int) column);
+        for (Station station : survey.stations()) station(station);
+    }
+
     static Network load(byte[] data) throws IOException {
         Network network = new Network();
         try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(data))) {
@@ -187,7 +194,7 @@ final class Network {
             String aside = file.getFileName() + ".broken-" + java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"));
             try { java.nio.file.Files.move(file, file.resolveSibling(aside)); } catch (IOException moveFailed) { aside = file.getFileName().toString(); }
             severe.accept("Network map " + file.getFileName() + " could not be read (" + broken + "). It was kept as network/" + aside
-                    + " and this world's map is not saved until the next restart. Fix or remove that file before restarting.");
+                    + " and this world's map is not saved until you restore the original file and run /rails reload.");
             return null;
         }
     }

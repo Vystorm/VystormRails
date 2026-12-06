@@ -42,7 +42,7 @@ class RailsPanelsTest {
         try (var api = mockStatic(CoreApi.class); var factory = mockStatic(Panels.class);
              var network = mockStatic(NetworkMenu.class); var favorites = mockStatic(FavoritesMenu.class)) {
             api.when(() -> CoreApi.has(CoreApi.Capability.PANELS)).thenReturn(true);
-            factory.when(() -> Panels.of(plugin)).thenReturn(panels);
+            factory.when(() -> Panels.of(plugin.owner)).thenReturn(panels);
             assertTrue(register(plugin));
             ArgumentCaptor<PanelSpec> spec = ArgumentCaptor.forClass(PanelSpec.class);
             verify(panels).register(eq("network"), spec.capture());
@@ -87,7 +87,7 @@ class RailsPanelsTest {
         Panels panels = mock(Panels.class);
         try (var api = mockStatic(CoreApi.class); var factory = mockStatic(Panels.class); var network = mockStatic(NetworkMenu.class)) {
             api.when(() -> CoreApi.has(CoreApi.Capability.PANELS)).thenReturn(true);
-            factory.when(() -> Panels.of(plugin)).thenReturn(panels);
+            factory.when(() -> Panels.of(plugin.owner)).thenReturn(panels);
             assertTrue(register(plugin));
             when(panels.open(player, "network")).thenReturn(PanelOpenResult.NATIVE, PanelOpenResult.FALLBACK, PanelOpenResult.NONE);
             plugin.openNetwork(player);
@@ -103,7 +103,7 @@ class RailsPanelsTest {
         Panels panels = mock(Panels.class);
         try (var api = mockStatic(CoreApi.class); var factory = mockStatic(Panels.class)) {
             api.when(() -> CoreApi.has(CoreApi.Capability.PANELS)).thenReturn(true);
-            factory.when(() -> Panels.of(plugin)).thenReturn(panels);
+            factory.when(() -> Panels.of(plugin.owner)).thenReturn(panels);
             doThrow(new IllegalStateException("registration failed")).when(panels).register(eq("network"), any());
             assertFalse(register(plugin));
             verify(panels).unregister("network");

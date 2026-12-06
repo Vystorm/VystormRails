@@ -14,7 +14,7 @@ line-departure: "<yellow>{line}: через {seconds}с → {next}"
 line-board-empty: "<yellow>Через эту станцию не проходят линии с расписанием."
 # Русский — UTF-8. Keep keys, placeholders and formatting tokens unchanged.
 favorites-title: <yellow>Любимые станции
-favorites-empty: <yellow>Никаких фаворитов. Использовать /rails favorite NAME
+favorites-empty: "<yellow>Пока нет избранных. Выберите станцию для сохранения."
 favorites-missing: <yellow>Станция больше не известна в этом мире.
 favorites-remove: '<yellow>Правый клик: удалите любимый'
 favorites-added: <yellow>Сэкономил {station} как фаворит.
@@ -23,7 +23,7 @@ favorites-full: <yellow>В большинстве {limit} Любимые в ми
 favorites-removed: <yellow>Удалены любимые {station}.
 speedometer: <gold>⚡ <yellow>{kmh}</yellow> км/ч <gray>max {max}
 speedometer-dest: <gold>⚡ <yellow>{kmh}</yellow> км/ч <gray>· max {max} <aqua>➜ {dest}
-speedometer-dest-distance: <gold>⚡ <yellow>{kmh}</yellow> км/ч <gray>· max {max} <aqua>➜ {dest}</aqua> <yellow>{distance}
+speedometer-dest-distance: <gold>⚡ <yellow>{kmh}</yellow> км/ч <gray>· max {max} <aqua>➜ {dest}</aqua> <yellow>по горизонтали напрямую {distance}
   м
 arrival-title: <gold>🚉 {station}
 arrival-subtitle: <green>Вы достигли своей цели
@@ -38,7 +38,7 @@ dest-none: <gray>Нет места назначения. Сделать один
 dest-cleared: <gray>Направление очищено.
 sign-header: <dark_aqua>{header}
 sign-created: '<green>Железнодорожный знак создан: <yellow>{action}'
-sign-invalid: '<red>Неизвестный железнодорожный знак. Линия 2: станция, скорость, выключатель, сбор или freight.'
+sign-invalid: '<red>Неизвестный железнодорожный знак. Линия 2: station, speed, dest, switch, collect, freight.'
 sign-denied: <red>Вы не можете создавать железнодорожные знаки.
 info: <gold>Минекарт <gray>скорость <yellow>{kmh}</yellow> км/ч, max {max} км/ч, собственная максимальная скорость {speed},
   пункт назначения <aqua>{dest}</aqua>Владелец {owner}
@@ -155,7 +155,7 @@ commands:
         aliases: []
         description: "Админ: показать или задать тарифы станций"
         args:
-          station: "STATION"
+          station: "СТАНЦИЯ [СУММА|off]"
           amount: "AMOUNT"
       info:
         name: info
@@ -259,7 +259,7 @@ features:
   favorites: "Избранные станции"
   lines: "Линии по расписанию и табло отправлений"
   info: "Сведения о вагонетке и обзор блоков (/rails info, /rails blocks)"
-  tutorial: "Обучение в главном меню Core; нужен перезапуск"
+  tutorial: "Обучение в главном меню Core"
   cart-blocks-steer: "Управление на льду клавишами A, D, S и W"
   trains: "Поезда из сцепленных вагонеток"
   routing: "Автоматические стрелки в сторону цели"
@@ -330,3 +330,55 @@ area-flag:
   freight-desc: "При запрете на грузовых остановках вагонетки не загружаются и не разгружаются."
   fares: "Плата за проезд"
   fares-desc: "При запрете пассажир отправляется со станции без оплаты проезда."
+
+line-no-service: "У этой вагонетки нет рейса."
+line-delete-title: "Удалить линию {line}?"
+line-delete-impact: "Удаление {line} сотрёт расписание и остановит все загруженные вагонетки этой линии."
+line-timing: "ID из 1–24 строчных латинских букв, цифр, _ или -. Выберите 2–16 разных остановок с возрастающими смещениями от 0 в пределах цикла 30–86400 секунд."
+rails-prev: "Назад"
+rails-next: "Далее"
+rails-page: "Страница {page} из {pages}"
+rails-save: "В избранное"
+rails-saved: "Сохранено"
+rails-lines: "Линии"
+rails-hub: "Главное меню"
+rails-edit-fare: "Изменить тариф"
+rails-ticket-quote: "Заплатить {price} за билет примерно до {expiry} (UTC)?"
+rails-line-id: "ID линии"
+rails-cycle: "Цикл (30–86400 секунд)"
+rails-offset: "Смещение в секундах ({min}–{max})"
+rails-add-stop: "Добавить остановку"
+rails-undo: "Убрать последнюю остановку"
+rails-save-line: "Сохранить расписание"
+
+rail-sign-placement: "Используйте лицевую сторону таблички на опоре или на два блока ниже рельса."
+slide-passive: "Управление клавишами здесь недоступно."
+blocks-slide-passive: "{block} · скольжение без управления"
+blocks-spin-forward: "{block} · вращение и продолжение пути"
+rail-time: "Отправление {time} ({wait})"
+rail-timetable: "Расписание, вагонетка не подтверждена · {time} → {next}"
+fare-preview: "Плата при отправлении · {fare}"
+ticket-expiry: "Билет · {minutes} мин · {expiry}"
+rail-options: "Введите /rails info quiet или /rails info speedometer."
+rail-option: "Настройка поездки · {option} {state}"
+rail-stop-conflict: "Станция и грузовая остановка на одном рельсе. Разделите остановки."
+rail-no-container: "Нет контейнера рядом с рельсом или его опорой."
+rail-container: "Контейнер · {container} · {position}"
+rail-sign-value: "Строка {line} · {value} → {syntax}"
+rail-missing-stop: "Ожидание восстановления станции · {line} · {cart} · {stop}"
+rail-grace: "Допуск опоздания"
+rail-grace-desc: "Сколько секунд после назначенного времени разрешено отправление"
+rail-custom-label: "Метка стрелки"
+rail-custom-choice: "Похожие станции · {stations} · /rails dest ={dest}"
+rail-route-missing: "На стрелке маршрут не найден · {dest}"
+rail-route-estimated: "Маршрут за пределами загруженного пути приблизителен · {dest}"
+rail-missing-car: "Ожидание загрузки вагонетки · {cart} · {position}"
+rail-free-rider: "Для вас проезд уже бесплатный."
+rail-running: "Вагонетка на линии · {time} → {next}"
+rail-claim: "Освободите место и получите вагонетки командой /rails info claim"
+rail-claimed: "Получено вагонеток · {count}"
+rail-container-empty: "Исходящий контейнер пуст."
+rail-container-full: "Приёмный контейнер заполнен."
+rail-arrival-time: "{station} · отправление {time} ({wait})"
+rail-minutes: "{minutes} мин"
+rail-hours-minutes: "{hours} ч {minutes} мин"

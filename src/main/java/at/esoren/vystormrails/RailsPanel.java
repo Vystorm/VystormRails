@@ -22,10 +22,18 @@ final class RailsPanel {
     static final int PAGE_SIZE = 9;
 
     record Station(String key, String name, int x, int y, int z, int distance, boolean known) {}
-    record Cell(int slot, int x, int z, Material icon, String station, boolean you) {}
+    record Cell(int slot, int x, int z, Material icon, String station, boolean you, Network.Station platform) {
+        Cell(int slot, int x, int z, Material icon, String station, boolean you) { this(slot, x, z, icon, station, you, null); }
+    }
     record Overview(UUID owner, UUID world, boolean favorites, String destination, int stationCount, int rails,
                     List<Station> rows, String selected, int page, int pages, String query, Ui.Sort sort,
-                    List<Cell> cells, int scale, String tab, Board board) {
+                    List<Cell> cells, int scale, String tab, Board board, boolean canFavorite, boolean saved, boolean editFare, boolean lines) {
+        Overview(UUID owner, UUID world, boolean favorites, String destination, int stationCount, int rails,
+                 List<Station> rows, String selected, int page, int pages, String query, Ui.Sort sort,
+                 List<Cell> cells, int scale, String tab, Board board) {
+            this(owner, world, favorites, destination, stationCount, rails, rows, selected, page, pages, query, sort,
+                    cells, scale, tab, board, false, false, false, false);
+        }
         Overview(UUID owner, UUID world, boolean favorites, String destination, int stationCount, int rails,
                  List<Station> rows, String selected, int page, int pages, String query, Ui.Sort sort,
                  List<Cell> cells, int scale, String tab) {
@@ -37,7 +45,11 @@ final class RailsPanel {
      * {@code tickets} is false when fares are off or the player may not buy tickets; {@code fare} is null when the
      * station is free; {@code ticketHours} is 0 without a valid day ticket.
      */
-    record Board(List<TrainLines.Departure> departures, boolean tickets, String fare, String ticketPrice, long ticketHours) {}
+    record Board(List<TrainLines.Departure> departures, boolean tickets, String fare, String ticketPrice, long ticketHours, long expiry, boolean mayBuy) {
+        Board(List<TrainLines.Departure> departures, boolean tickets, String fare, String ticketPrice, long ticketHours) {
+            this(departures, tickets, fare, ticketPrice, ticketHours, 0, true);
+        }
+    }
 
     interface Actions {
         Result change(Player player, Overview snapshot, String operation, Object value);
@@ -66,7 +78,7 @@ final class RailsPanel {
         }
         @Override public void open(Player player, boolean favorites) {
             if (allowed(player)) {
-                if (favorites) plugin.openFavorites(player); else plugin.openNetwork(player);
+                if (favorites) plugin.openFavorites(player); else plugin.openStations(player);
             }
         }
     };
@@ -129,13 +141,16 @@ final class RailsPanel {
                 String name = stations.isEmpty() ? null : stations.getFirst().name();
                 Material icon = you ? Material.PLAYER_HEAD : name != null ? Material.BELL : network.any(x, z, scale)
                         ? Material.RAIL : NetworkMenu.terrain(player.getWorld(), x + scale / 2, z + scale / 2);
-                cells.add(new Cell(r * 8 + c, x + scale / 2, z + scale / 2, icon, name, you));
+                cells.add(new Cell(r * 8 + c, x + scale / 2, z + scale / 2, icon, name, you, stations.isEmpty() ? null : stations.getFirst()));
             }
         }
         String chosenName = page.stream().filter(row -> row.key().equals(selected.get(id)) && row.known()).map(Station::name).findFirst().orElse(null);
         return new Overview(id, view.world, favorites, plugin.destination(player), network.stations().size(), network.size(),
                 page, selected.get(id), view.page, pages, view.query, view.sort, List.copyOf(cells), scale, view.tab,
-                chosenName == null ? null : plugin.board(player, chosenName));
+                chosenName == null ? null : plugin.board(player, chosenName),
+                chosenName != null && !favorites && RailSwitches.on(plugin.getConfig(), RailSwitches.FAVORITES),
+                chosenName != null && plugin.saved(player, chosenName), player.hasPermission("vystormrails.fare"),
+                player.hasPermission("vystormrails.train") && plugin.activeLines() != null);
     }
 
     private static String key(String name) { return UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8)).toString(); }
@@ -166,6 +181,12 @@ final class RailsPanel {
                 if (!List.of("stations", "map").contains(value)) return missing(player);
                 view.tab = (String) value;
             }
+            case "platform" -> {
+                if (!(value instanceof Network.Station stop) || snapshot.cells().stream().noneMatch(cell -> stop.equals(cell.platform()))
+                        || !plugin.stationStillThere(player.getWorld(), stop)) return missing(player);
+                plugin.setDestination(player, stop.name());
+                plugin.pin(player, stop);
+            }
             case "destination", "remove" -> {
                 String name = (String) value;
                 if (name == null || name.isBlank()) return missing(player);
@@ -181,8 +202,20 @@ final class RailsPanel {
                 }
                 Network.Station station = plugin.favoriteStation(player, name);
                 if (station == null) return missing(player);
+                Station selectedRow = snapshot.rows().stream().filter(row -> row.key().equals(snapshot.selected()) && name.equals(row.name())).findFirst().orElse(null);
+                if (selectedRow != null && selectedRow.known()) station = new Network.Station(name, selectedRow.x(), selectedRow.y(), selectedRow.z());
+                if (!plugin.stationStillThere(player.getWorld(), station)) return missing(player);
                 plugin.setDestination(player, station.name());
+                plugin.pin(player, station);
             }
+            case "save", "fare" -> {
+                Station station = snapshot.rows().stream().filter(s -> s.key().equals(snapshot.selected()) && s.known()).findFirst().orElse(null);
+                if (station == null) return missing(player);
+                if (operation.equals("save")) plugin.favorite(player, station.name());
+                else plugin.editFare(player, station.name(), () -> { if (favorites) plugin.openFavorites(player); else plugin.openNetwork(player); });
+            }
+            case "lines" -> plugin.lineMenu(player);
+            case "hub" -> player.performCommand("vmenu");
             case "clear" -> plugin.setDestination(player, null);
             case "ticket" -> {
                 if (snapshot.board() == null || !snapshot.board().tickets() || !player.hasPermission("vystormrails.ticket")) return missing(player);
@@ -238,6 +271,10 @@ final class RailsPanel {
             if (o.favorites()) detail.child(Ui.button("remove").label(ctx.text("panel-remove")).icon(Ui.item(Material.BARRIER)).danger()
                     .confirm(ctx.text("panel-remove"), ctx.text("panel-remove-confirm", "station", chosen.name()))
                     .onClick(a -> change(a, o, actions, "remove", chosen.name())));
+            if (chosen.known() && o.canFavorite()) detail.child(Ui.button("save-favorite")
+                    .label(ctx.text(o.saved() ? "rails-saved" : "rails-save")).disabled(o.saved())
+                    .onClick(a -> change(a, o, actions, "save", null)));
+            if (chosen.known() && o.editFare()) detail.child(leave(ctx, o, actions, "fare", "rails-edit-fare"));
         } else detail.child(Ui.text(ctx.text("panel-pick")));
         Ui.Box stations = Ui.col().gap(6).children(Ui.input("search", ctx.text("panel-search")).value(o.query()).maxLength(100)
                         .search((a, query) -> change(a, o, actions, "search", query)), Ui.row().gap(8).children(table, detail));
@@ -249,7 +286,9 @@ final class RailsPanel {
                 .tab("map", ctx.text("panel-map"), map(ctx, o, actions)).select(o.tab())
                 .onTab((a, tab) -> change(a, o, actions, "tab", tab)));
         panel.child(Ui.text(o.destination() == null ? ctx.text("dest-none") : ctx.text("map-you-dest", "dest", o.destination())).id("current-destination"));
-        return panel.footer(Ui.button("other-menu").label(ctx.text(o.favorites() ? "map-title" : "favorites-title"))
+        panel.footer(leave(ctx, o, actions, "hub", "rails-hub"));
+        if (o.lines()) panel.footer(leave(ctx, o, actions, "lines", "rails-lines"));
+        return panel.footer(Ui.button("other-menu").label(ctx.text(o.favorites() ? "panel-stations" : "favorites-title"))
                         .icon(Ui.item(o.favorites() ? Material.MINECART : Material.BELL)).ghost().onClick(a -> {
                             Result result = actions.change(a.player(), o, "navigate", null);
                             if (result.success()) a.closeAndThen(player -> {
@@ -263,6 +302,13 @@ final class RailsPanel {
                         .onClick(a -> change(a, o, actions, "clear", null)));
     }
 
+    private static Ui.Button leave(PanelContext ctx, Overview o, Actions actions, String operation, String key) {
+        return Ui.button(operation).label(ctx.text(key)).onClick(a -> {
+            a.closeAndThen(player -> actions.change(player, o, operation, null));
+            return Result.ok();
+        });
+    }
+
     /** Next departures and the day ticket of the selected station (1.23.0; before only /rails departures and /rails ticket buy). */
     private static void board(PanelContext ctx, Overview o, Actions actions, Ui.Box detail) {
         Board b = o.board();
@@ -270,14 +316,17 @@ final class RailsPanel {
             Ui.Box list = Ui.col().gap(2).id("departures").child(Ui.heading(ctx.text("panel-departures")).level(3));
             if (b.departures().isEmpty()) list.child(Ui.text(ctx.text("line-board-empty")).style(Ui.TextStyle.MUTED));
             for (TrainLines.Departure d : b.departures())
-                list.child(Ui.text(ctx.text("line-departure", "line", d.line(), "seconds", Long.toString(d.seconds()), "next", d.next())));
+                list.child(Ui.text(d.due() == 0 ? ctx.text("line-departure", "line", d.line(), "seconds", Long.toString(d.seconds()), "next", d.next())
+                        : ctx.text(d.observed() ? "rail-running" : "rail-timetable", "time", RailsPlugin.clockTime(d.due()) + " · " + d.line(), "next", d.next())));
             detail.child(list);
         }
         if (!b.tickets()) return;
         detail.child(Ui.kv().id("ticket")
                 .row(ctx.text("panel-fare"), b.fare() == null ? ctx.text("panel-fare-free") : b.fare())
-                .row(ctx.text("panel-ticket"), b.ticketHours() > 0 ? ctx.text("panel-ticket-valid", "hours", b.ticketHours())
+                .row(ctx.text("panel-ticket"), b.expiry() > 0 ? ctx.text("ticket-expiry", "minutes", Math.max(0, Math.ceilDiv(b.expiry() - System.currentTimeMillis(), 60_000L)), "expiry", RailsPlugin.clockTime(b.expiry()))
+                        : b.ticketHours() > 0 ? ctx.text("panel-ticket-valid", "hours", b.ticketHours())
                         : ctx.text("panel-ticket-none", "price", b.ticketPrice())));
+        if (!b.mayBuy()) { detail.child(Ui.text(ctx.text("rail-free-rider"))); return; }
         detail.child(Ui.button("buy-ticket").label(ctx.text("panel-buy-ticket")).icon(Ui.item(Material.PAPER))
                 .tooltip(ctx.text("panel-buy-ticket-confirm", "price", b.ticketPrice()))
                 .confirm(ctx.text("panel-buy-ticket"), ctx.text("panel-buy-ticket-confirm", "price", b.ticketPrice()))
@@ -293,7 +342,7 @@ final class RailsPanel {
             Ui.Button button = Ui.button("cell-" + cell.slot()).label(label).icon(Ui.item(cell.icon())).ghost()
                     .tooltip(ctx.text("map-coords", "x", cell.x(), "z", cell.z()))
                     .disabled(cell.station() == null || cell.station().isBlank())
-                    .onClick(a -> change(a, o, actions, "destination", cell.station()));
+                    .onClick(a -> change(a, o, actions, cell.platform() == null ? "destination" : "platform", cell.platform() == null ? cell.station() : cell.platform()));
             grid.child(button);
         }
         Ui.Select zoom = Ui.select("zoom", ctx.text("panel-zoom"));

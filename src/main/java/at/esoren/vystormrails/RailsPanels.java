@@ -16,7 +16,7 @@ final class RailsPanels {
 
     RailsPanels(RailsPlugin plugin) {
         this.plugin = plugin;
-        panels = plugin.core().gui().panels().of(plugin);
+        panels = plugin.core().gui().panels().of(plugin.owner);
         network = new RailsPanel(plugin, false);
         favorites = new RailsPanel(plugin, true);
     }
@@ -24,9 +24,9 @@ final class RailsPanels {
     void register() {
         try {
             panels.register(RailsPanel.FAVORITES, PanelSpec.builder(plugin.lang().ref("favorites-title"))
-                    .access(p -> allowed(p) && RailSwitches.on(plugin.getConfig(), RailSwitches.FAVORITES)).render(favorites::render).fallback(p -> FavoritesMenu.open(plugin, p)).build());
+                    .access(p -> allowed(p) && RailSwitches.on(plugin.getConfig(), RailSwitches.FAVORITES)).dialogFallback(true).render(favorites::render).fallback(p -> FavoritesMenu.open(plugin, p)).build());
             panels.register(RailsPanel.NETWORK, PanelSpec.builder(plugin.lang().ref("menu-rails"))
-                    .access(this::allowed).render(network::render)
+                    .access(this::allowed).dialogFallback(true).render(network::render)
                     .menu(MenuCategory.WORLD, Material.MINECART, plugin.lang().ref("menu-rails-desc"))
                     .fallback(p -> NetworkMenu.open(plugin, p)).build());
         } catch (RuntimeException failure) {
@@ -41,6 +41,11 @@ final class RailsPanels {
 
     boolean open(Player player, boolean favorites) {
         return panels.open(player, favorites ? RailsPanel.FAVORITES : RailsPanel.NETWORK) != PanelOpenResult.NONE;
+    }
+
+    void stations(Player player) {
+        network.forget(player.getUniqueId());
+        plugin.openNetwork(player);
     }
 
     void forget(UUID player) { network.forget(player); favorites.forget(player); }

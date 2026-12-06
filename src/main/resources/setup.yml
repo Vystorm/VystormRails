@@ -27,13 +27,13 @@
         {
           "id": "normal",
           "label": {
-            "en": "Moderate",
-            "de": "Mäßig",
-            "fr": "Modérée",
-            "it": "Moderata",
-            "pt_br": "Moderada",
-            "ru": "Умеренная",
-            "zh_cn": "适中"
+            "en": "Moderate (72 km/h · ordinary track ≈29 km/h)",
+            "de": "Mäßig (72 km/h · normales Gleis ≈29 km/h)",
+            "fr": "Modérée (72 km/h · voie ordinaire ≈29 km/h)",
+            "it": "Moderata (72 km/h · binario normale ≈29 km/h)",
+            "pt_br": "Moderada (72 km/h · trilho comum ≈29 km/h)",
+            "ru": "Умеренная (72 km/h · обычный путь ≈29 km/h)",
+            "zh_cn": "适中 (72 km/h · 普通轨道 ≈29 km/h)"
           },
           "set": {
             "config.yml:speed.cap": 1
@@ -42,13 +42,13 @@
         {
           "id": "fast",
           "label": {
-            "en": "Fast",
-            "de": "Schnell",
-            "fr": "Rapide",
-            "it": "Alta",
-            "pt_br": "Rápida",
-            "ru": "Высокая",
-            "zh_cn": "快速"
+            "en": "Fast (108 km/h · ordinary track ≈29 km/h)",
+            "de": "Schnell (108 km/h · normales Gleis ≈29 km/h)",
+            "fr": "Rapide (108 km/h · voie ordinaire ≈29 km/h)",
+            "it": "Alta (108 km/h · binario normale ≈29 km/h)",
+            "pt_br": "Rápida (108 km/h · trilho comum ≈29 km/h)",
+            "ru": "Высокая (108 km/h · обычный путь ≈29 km/h)",
+            "zh_cn": "快速 (108 km/h · 普通轨道 ≈29 km/h)"
           },
           "set": {
             "config.yml:speed.cap": 1.5
@@ -190,6 +190,98 @@
           },
           "set": {
             "config.yml:collisions.push-mobs": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "mob-pickup",
+      "text": {
+        "en": "May empty carts pick up mobs?",
+        "de": "Dürfen leere Loren Kreaturen aufnehmen?",
+        "fr": "Les wagonnets vides peuvent-ils embarquer des créatures ?",
+        "it": "I carrelli vuoti possono raccogliere le creature?",
+        "pt_br": "Carrinhos vazios podem recolher criaturas?",
+        "ru": "Могут ли пустые вагонетки подбирать мобов?",
+        "zh_cn": "空矿车可以载入生物吗？"
+      },
+      "type": "choice",
+      "recommended": "off",
+      "options": [
+        {
+          "id": "on",
+          "label": {
+            "en": "On",
+            "de": "An",
+            "fr": "Activé",
+            "it": "Attivo",
+            "pt_br": "Ligado",
+            "ru": "Вкл.",
+            "zh_cn": "开启"
+          },
+          "set": {
+            "config.yml:collisions.empty-carts-pick-up-mobs": true
+          }
+        },
+        {
+          "id": "off",
+          "label": {
+            "en": "Off",
+            "de": "Aus",
+            "fr": "Désactivé",
+            "it": "Disattivo",
+            "pt_br": "Desligado",
+            "ru": "Выкл.",
+            "zh_cn": "关闭"
+          },
+          "set": {
+            "config.yml:collisions.empty-carts-pick-up-mobs": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "mob-damage",
+      "text": {
+        "en": "Deal 4 damage when pushing mobs (including pets and villagers)?",
+        "de": "Beim Schieben 4 Schaden verursachen (auch Haustiere und Dorfbewohner)?",
+        "fr": "Infliger 4 dégâts aux créatures repoussées, animaux et villageois compris ?",
+        "it": "Infliggere 4 danni alle creature spinte, inclusi animali e villici?",
+        "pt_br": "Causar 4 de dano às criaturas empurradas, incluindo animais e aldeões?",
+        "ru": "Наносить 4 урона при толчке, в том числе питомцам и жителям?",
+        "zh_cn": "推开生物时造成4点伤害（包括宠物和村民）？"
+      },
+      "type": "choice",
+      "recommended": "off",
+      "options": [
+        {
+          "id": "on",
+          "label": {
+            "en": "On",
+            "de": "An",
+            "fr": "Activé",
+            "it": "Attivo",
+            "pt_br": "Ligado",
+            "ru": "Вкл.",
+            "zh_cn": "开启"
+          },
+          "set": {
+            "config.yml:collisions.mob-damage": 4
+          }
+        },
+        {
+          "id": "off",
+          "label": {
+            "en": "Off",
+            "de": "Aus",
+            "fr": "Désactivé",
+            "it": "Disattivo",
+            "pt_br": "Desligado",
+            "ru": "Выкл.",
+            "zh_cn": "关闭"
+          },
+          "set": {
+            "config.yml:collisions.mob-damage": 0
           }
         }
       ]
