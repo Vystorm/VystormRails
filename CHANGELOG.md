@@ -1,3 +1,7 @@
+## 1.25.2
+
+- Requires Vystorm Core again (the no-Core Lite mode was removed).
+
 ## 1.25.1 — 2026-12-06
 
 - An assigned train stays on the railway when its owner leaves. Riders can save a personal destination for each world. Selecting a platform on the map keeps its coordinates, including when another station has the same name.

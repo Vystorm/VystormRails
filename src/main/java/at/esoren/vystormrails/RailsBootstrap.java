@@ -1,13 +1,10 @@
 package at.esoren.vystormrails;
 
-import java.util.regex.Pattern;
-import org.bukkit.plugin.Plugin;
-import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.java.JavaPlugin;
 
-/** Bukkit entry point. The full runtime is only constructed after checking Core's plugin metadata. */
+/** Bukkit entry point. Checks the Core version and starts the Core-backed implementation. */
 public final class RailsBootstrap extends JavaPlugin {
-    private static final Pattern VERSION = Pattern.compile("(\\d+)\\.(\\d+)(?:\\.\\d+)?(?:[-+].+)?");
+    static final String MIN_CORE = "0.65.0";
     private Object delegate;
     private Runnable shutdown;
     private java.util.function.BooleanSupplier economyReady;
@@ -36,36 +33,22 @@ public final class RailsBootstrap extends JavaPlugin {
         } catch (java.io.IOException failure) { throw new java.io.UncheckedIOException(failure); }
     }
 
-    /** Returns the Core-backed implementation, or null in Lite mode or after shutdown. */
+    /** Returns the Core-backed implementation, or null before it started or after shutdown. */
     public Object fullPlugin() {
         return delegate;
     }
 
     @Override public void onEnable() {
-        if (enableLiteIfNeeded(this, getServer().getPluginManager())) return;
+        if (!Vystorm.vystorm_core.CoreApi.atLeast(MIN_CORE)) {
+            getLogger().severe("Vystorm Core " + MIN_CORE + " or newer is required; please update Core first.");
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
         RailsPlugin full = new RailsPlugin(this);
         delegate = full;
         economyReady = full::economyReady;
         shutdown = full::onDisable;
         full.onEnable();
-    }
-
-    static boolean enableLiteIfNeeded(Plugin owner, PluginManager plugins) {
-        Plugin core = plugins.getPlugin("vystorm_core");
-        if (core != null && core.isEnabled() && supported(core.getDescription().getVersion())) return false;
-        plugins.registerEvents(new LiteMode(), owner);
-        owner.getLogger().info(LiteMode.MESSAGE);
-        return true;
-    }
-
-    static boolean supported(String version) {
-        var match = VERSION.matcher(version);
-        if (!match.matches()) return false;
-        try {
-            return Integer.parseInt(match.group(1)) > 0 || Integer.parseInt(match.group(2)) >= 65;
-        } catch (NumberFormatException invalid) {
-            return false;
-        }
     }
 
     @Override public void onDisable() {

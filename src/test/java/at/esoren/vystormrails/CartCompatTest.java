@@ -50,44 +50,6 @@ class CartCompatTest {
         verify(entity).setVisualFire(TriState.NOT_SET);
     }
 
-    @Test void enablesLiteOn1206WithoutCoreJar() throws Exception {
-        var urls = new ArrayList<URL>();
-        urls.add(RailsBootstrap.class.getProtectionDomain().getCodeSource().getLocation());
-        try (var paths = Files.walk(Path.of(System.getProperty("compat.libraries")))) {
-            for (Path jar : paths.filter(p -> p.toString().endsWith(".jar")).toList()) urls.add(jar.toUri().toURL());
-        }
-        try (var loader = new URLClassLoader(urls.toArray(URL[]::new), ClassLoader.getPlatformClassLoader())) {
-            assertThrows(ClassNotFoundException.class, () -> loader.loadClass("Vystorm.vystorm_core.CoreApi"));
-            var main = Class.forName(RailsBootstrap.class.getName(), true, loader);
-            var plugin = loader.loadClass("org.bukkit.plugin.Plugin");
-            var manager = loader.loadClass("org.bukkit.plugin.PluginManager");
-            Object owner = java.lang.reflect.Proxy.newProxyInstance(loader, new Class<?>[]{plugin}, (p, method, args) -> {
-                if (method.getName().equals("getLogger")) return java.util.logging.Logger.getAnonymousLogger();
-                throw new AssertionError(method);
-            });
-            var listeners = new ArrayList<Object>();
-            Object plugins = java.lang.reflect.Proxy.newProxyInstance(loader, new Class<?>[]{manager}, (p, method, args) -> {
-                if (method.getName().equals("getPlugin")) {
-                    assertEquals("vystorm_core", args[0]);
-                    return null;
-                }
-                if (method.getName().equals("registerEvents")) {
-                    assertSame(owner, args[1]);
-                    listeners.add(args[0]);
-                    return null;
-                }
-                throw new AssertionError(method);
-            });
-            var enable = main.getDeclaredMethod("enableLiteIfNeeded", plugin, manager);
-            enable.setAccessible(true);
-            assertEquals(true, enable.invoke(null, owner, plugins));
-            assertEquals(1, listeners.size());
-            var lite = loader.loadClass(LiteMode.class.getName());
-            assertEquals(lite, listeners.getFirst().getClass());
-            lite.getDeclaredMethods();
-        }
-    }
-
     @Test void loadsWithReal1206ApiWithoutModernAdapters() throws Exception {
         var urls = new ArrayList<URL>();
         urls.add(CartCompat.class.getProtectionDomain().getCodeSource().getLocation());

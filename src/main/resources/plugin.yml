@@ -3,9 +3,9 @@ version: '${version}'
 main: at.esoren.vystormrails.RailsBootstrap
 api-version: '1.20.6'
 author: Esoren
-softdepend: [vystorm_core]
-website: https://www.spigotmc.org/resources/vystorm-core.139848/
-description: Minecart speed blocks, with stations, destinations and switches when Vystorm Core is installed.
+depend: [vystorm_core]
+website: https://vystorm.net
+description: Faster minecarts, stations, destinations and switches with signs – no dependencies besides Vystorm Core.
 permissions:
   vystormrails.ticket:
     description: Buy and show day tickets (/rails ticket)
