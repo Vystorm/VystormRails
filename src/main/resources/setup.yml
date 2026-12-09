@@ -9,6 +9,188 @@
     "ru": "Несколько быстрых решений для Vystorm Rails. Остальное останется по умолчанию.",
     "zh_cn": "Vystorm Rails 的几个快速选项，其余保持默认。"
   },
+  "gameplay": {
+    "groups": [
+      {
+        "id": "speed",
+        "label": {
+          "en": "Speed blocks",
+          "de": "Tempo-Blöcke",
+          "fr": "Blocs de vitesse",
+          "it": "Blocchi di velocità",
+          "pt_br": "Blocos de velocidade",
+          "ru": "Блоки скорости",
+          "zh_cn": "速度方块"
+        },
+        "description": {
+          "en": "The block under the rail sets a cart's top speed (copper, gold, diamond faster, soul sand slower), and carts brake before curves.",
+          "de": "Der Block unter der Schiene bestimmt das Höchsttempo einer Lore (Kupfer, Gold, Diamant schneller, Seelensand langsamer), und Loren bremsen vor Kurven.",
+          "fr": "Le bloc sous le rail fixe la vitesse maximale du wagonnet (cuivre, or, diamant plus vite, sable des âmes plus lent) et les wagonnets freinent avant les virages.",
+          "it": "Il blocco sotto il binario fissa la velocità massima del carrello (rame, oro, diamante più veloci, sabbia delle anime più lenta) e i carrelli frenano prima delle curve.",
+          "pt_br": "O bloco sob o trilho define a velocidade máxima do carrinho (cobre, ouro, diamante mais rápido, areia das almas mais lento) e os carrinhos freiam antes das curvas.",
+          "ru": "Блок под рельсом задаёт предельную скорость вагонетки (медь, золото, алмаз быстрее, песок душ медленнее), а перед поворотами вагонетки тормозят.",
+          "zh_cn": "铁轨下方的方块决定矿车的最高速度（铜、金、钻石更快，灵魂沙更慢），矿车在弯道前会减速。"
+        },
+        "recommended": true,
+        "switches": ["speed-blocks.enabled", "speed.slow-before-curves"]
+      },
+      {
+        "id": "cart-blocks",
+        "label": {
+          "en": "Cart blocks",
+          "de": "Loren-Blöcke",
+          "fr": "Blocs pour wagonnets",
+          "it": "Blocchi per carrelli",
+          "pt_br": "Blocos para carrinhos",
+          "ru": "Блоки для вагонеток",
+          "zh_cn": "矿车方块"
+        },
+        "description": {
+          "en": "Blocks that do things to carts: ice slides, steering, slime jumps, bounces and track shifts, magma spins, scaffolding elevators, lava boats and redstone lamp signals.",
+          "de": "Blöcke, die etwas mit Loren tun: Eis rutscht, Lenken, Schleim-Sprünge, Abprallen und Gleiswechsel, Magma-Drehungen, Gerüst-Aufzüge, Lava-Boote und Redstone-Lampen-Signale.",
+          "fr": "Des blocs qui agissent sur les wagonnets : glisse sur la glace, direction, sauts, rebonds et changements de voie en slime, rotations sur magma, ascenseurs en échafaudage, bateaux sur lave et signaux en lampe de redstone.",
+          "it": "Blocchi che agiscono sui carrelli: scivolate sul ghiaccio, sterzo, salti, rimbalzi e cambi di binario con lo slime, giri sul magma, ascensori di impalcatura, barche sulla lava e segnali con lampade di redstone.",
+          "pt_br": "Blocos que agem nos carrinhos: deslizar no gelo, dirigir, saltos, ricochetes e troca de trilho com slime, giros no magma, elevadores de andaime, barcos na lava e sinais com lâmpada de redstone.",
+          "ru": "Блоки, влияющие на вагонетки: скольжение по льду, руление, прыжки, отскоки и смена пути на слизи, вращение на магме, лифты из строительных лесов, плавание по лаве и сигналы на лампах из красного камня.",
+          "zh_cn": "影响矿车的方块：冰面滑行、转向、黏液块跳跃、反弹与换轨、岩浆块旋转、脚手架电梯、岩浆船以及红石灯信号。"
+        },
+        "recommended": true,
+        "switches": ["cart-blocks.slide.enabled", "cart-blocks.steer.enabled", "cart-blocks.jump.enabled", "cart-blocks.bounce.enabled",
+          "cart-blocks.shift.enabled", "cart-blocks.spin.enabled", "cart-blocks.elevator.enabled", "cart-blocks.float.enabled",
+          "cart-blocks.signal.enabled"]
+      },
+      {
+        "id": "collisions",
+        "label": {
+          "en": "Smoother rides",
+          "de": "Ruhigere Fahrten",
+          "fr": "Trajets sans obstacles",
+          "it": "Viaggi senza intoppi",
+          "pt_br": "Viagens sem obstáculos",
+          "ru": "Спокойная езда",
+          "zh_cn": "顺畅行驶"
+        },
+        "description": {
+          "en": "Ridden carts push mobs off the track and pass through players, and empty carts no longer pick up mobs. Off: carts collide as in vanilla.",
+          "de": "Besetzte Loren schieben Mobs vom Gleis und fahren durch Spieler, leere Loren nehmen keine Mobs mehr auf. Aus: Loren stoßen wie in Vanilla zusammen.",
+          "fr": "Les wagonnets occupés poussent les mobs hors de la voie et traversent les joueurs, les wagonnets vides ne ramassent plus de mobs. Désactivé : collisions comme en vanilla.",
+          "it": "I carrelli occupati spingono i mob fuori dal binario e attraversano i giocatori, quelli vuoti non raccolgono più mob. Disattivo: collisioni come in vanilla.",
+          "pt_br": "Carrinhos ocupados empurram mobs para fora do trilho e atravessam jogadores, carrinhos vazios não pegam mais mobs. Desligado: colisões como no vanilla.",
+          "ru": "Вагонетки с седоком сталкивают мобов с пути и проезжают сквозь игроков, пустые больше не подбирают мобов. Выкл.: столкновения как в ванилле.",
+          "zh_cn": "载人矿车会把生物推离轨道并穿过玩家，空矿车不再装载生物。关闭：碰撞与原版相同。"
+        },
+        "recommended": true,
+        "switches": ["collisions.push-mobs", "collisions.pass-through-players"],
+        "inert": { "config.yml:collisions.empty-carts-pick-up-mobs": true }
+      },
+      {
+        "id": "trains",
+        "label": {
+          "en": "Trains",
+          "de": "Züge",
+          "fr": "Trains",
+          "it": "Treni",
+          "pt_br": "Trens",
+          "ru": "Поезда",
+          "zh_cn": "列车"
+        },
+        "description": {
+          "en": "Players couple carts with a chain; the front cart drives and the others follow.",
+          "de": "Spieler koppeln Loren mit einer Kette; die vordere Lore fährt, die anderen folgen.",
+          "fr": "Les joueurs attachent des wagonnets avec une chaîne ; celui de tête conduit, les autres suivent.",
+          "it": "I giocatori agganciano i carrelli con una catena; quello in testa guida, gli altri seguono.",
+          "pt_br": "Jogadores engatam carrinhos com uma corrente; o da frente conduz e os outros seguem.",
+          "ru": "Игроки сцепляют вагонетки цепью; передняя ведёт, остальные следуют за ней.",
+          "zh_cn": "玩家用锁链连接矿车；前车驾驶，其余跟随。"
+        },
+        "recommended": true,
+        "switches": ["trains.enabled"]
+      },
+      {
+        "id": "signs",
+        "label": {
+          "en": "Rail signs and auto-routing",
+          "de": "Schienen-Schilder und Auto-Routing",
+          "fr": "Panneaux de rail et itinéraire automatique",
+          "it": "Cartelli dei binari e percorso automatico",
+          "pt_br": "Placas de trilho e rota automática",
+          "ru": "Рельсовые таблички и автомаршрут",
+          "zh_cn": "铁轨告示牌与自动寻路"
+        },
+        "description": {
+          "en": "[rails] signs act on carts (stations, speed, destination, switches, collect) and carts with a destination set junctions themselves.",
+          "de": "[rails]-Schilder wirken auf Loren (Bahnhöfe, Tempo, Ziel, Weichen, Abholen), und Loren mit Ziel stellen Weichen selbst.",
+          "fr": "Les panneaux [rails] agissent sur les wagonnets (gares, vitesse, destination, aiguillages, collecte) et les wagonnets avec une destination règlent eux-mêmes les aiguillages.",
+          "it": "I cartelli [rails] agiscono sui carrelli (stazioni, velocità, destinazione, scambi, raccolta) e i carrelli con una destinazione impostano da soli gli scambi.",
+          "pt_br": "Placas [rails] agem nos carrinhos (estações, velocidade, destino, desvios, coleta) e carrinhos com destino ajustam os desvios sozinhos.",
+          "ru": "Таблички [rails] действуют на вагонетки (станции, скорость, цель, стрелки, сбор), а вагонетки с целью сами переводят стрелки.",
+          "zh_cn": "[rails] 告示牌会作用于矿车（车站、速度、目的地、道岔、收取），设有目的地的矿车会自行切换道岔。"
+        },
+        "recommended": true,
+        "switches": ["signs.enabled", "routing.enabled"]
+      },
+      {
+        "id": "freight",
+        "label": {
+          "en": "Freight",
+          "de": "Fracht",
+          "fr": "Fret",
+          "it": "Merci",
+          "pt_br": "Carga",
+          "ru": "Грузы",
+          "zh_cn": "货运"
+        },
+        "description": {
+          "en": "Freight signs make chest and hopper minecarts stop and load or unload the container next to the rail.",
+          "de": "Fracht-Schilder lassen Kisten- und Trichterloren halten und den Behälter neben der Schiene be- oder entladen.",
+          "fr": "Les panneaux de fret arrêtent les wagonnets à coffre et à entonnoir pour charger ou décharger le conteneur à côté du rail.",
+          "it": "I cartelli merci fermano i carrelli con baule e tramoggia per caricare o scaricare il contenitore accanto al binario.",
+          "pt_br": "Placas de carga fazem carrinhos com baú e funil pararem e carregarem ou descarregarem o recipiente ao lado do trilho.",
+          "ru": "Грузовые таблички останавливают вагонетки с сундуком и воронкой для загрузки или разгрузки контейнера рядом с рельсом.",
+          "zh_cn": "货运告示牌让运输矿车和漏斗矿车停下，与铁轨旁的容器装卸物品。"
+        },
+        "recommended": true,
+        "switches": ["freight.enabled"]
+      },
+      {
+        "id": "fares",
+        "label": {
+          "en": "Fares and tickets",
+          "de": "Fahrpreise und Tickets",
+          "fr": "Tarifs et billets",
+          "it": "Tariffe e biglietti",
+          "pt_br": "Tarifas e bilhetes",
+          "ru": "Плата за проезд и билеты",
+          "zh_cn": "车费与车票"
+        },
+        "description": {
+          "en": "Riders pay a fare when their cart leaves a station that has one (needs a Vault economy); day tickets make rides free.",
+          "de": "Fahrgäste zahlen einen Fahrpreis, wenn ihre Lore einen Bahnhof mit Preis verlässt (braucht eine Vault-Wirtschaft); Tagestickets machen Fahrten frei.",
+          "fr": "Les passagers paient un tarif quand leur wagonnet quitte une gare payante (nécessite une économie Vault) ; les billets journée rendent les trajets gratuits.",
+          "it": "I passeggeri pagano una tariffa quando il carrello lascia una stazione a pagamento (serve un'economia Vault); i biglietti giornalieri rendono i viaggi gratuiti.",
+          "pt_br": "Passageiros pagam uma tarifa quando o carrinho sai de uma estação com preço (precisa de uma economia Vault); bilhetes diários tornam as viagens grátis.",
+          "ru": "Пассажиры платят, когда вагонетка покидает платную станцию (нужна экономика Vault); дневной билет делает поездки бесплатными.",
+          "zh_cn": "矿车离开收费车站时乘客需付车费（需要 Vault 经济）；日票可免费乘车。"
+        },
+        "switches": ["fares.enabled"]
+      }
+    ],
+    "presets": [
+      {
+        "id": "faster-tracks",
+        "label": {
+          "en": "Only faster tracks and smoother rides",
+          "de": "Nur schnellere Gleise und ruhigere Fahrten",
+          "fr": "Seulement des voies plus rapides et des trajets sans obstacles",
+          "it": "Solo binari più veloci e viaggi senza intoppi",
+          "pt_br": "Só trilhos mais rápidos e viagens sem obstáculos",
+          "ru": "Только быстрые пути и спокойная езда",
+          "zh_cn": "仅更快的轨道与顺畅行驶"
+        },
+        "groups": ["speed", "collisions"]
+      }
+    ]
+  },
   "questions": [
     {
       "id": "speed",

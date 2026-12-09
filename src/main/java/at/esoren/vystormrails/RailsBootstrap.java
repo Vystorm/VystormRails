@@ -4,7 +4,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 /** Bukkit entry point. Checks the Core version and starts the Core-backed implementation. */
 public final class RailsBootstrap extends JavaPlugin {
-    static final String MIN_CORE = "0.65.0";
+    static final String MIN_CORE = "0.84.0";
     private Object delegate;
     private Runnable shutdown;
     private java.util.function.BooleanSupplier economyReady;
