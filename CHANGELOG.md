@@ -1,3 +1,9 @@
+## 1.26.2 — 2026-12-12
+
+- Minecraft 1.20.6 only: the rail menus (network map, stations, favorites) work again. Their buttons did nothing, and players could take the menu items, for example the nether star, into their own inventory. If your server runs 1.20.6, check for nether stars that came from this menu.
+- Minecraft 1.20.6 only: every click in any chest or inventory no longer writes four errors to the console.
+- Minecraft 1.20.6 only: stopping the server while players are online saves the rail networks and ride counts again. Before, changes since the last automatic save were lost.
+
 ## 1.26.1 — 2026-12-12
 
 - The day-ticket question now shows a plain date and time (for example "2026-12-13 14:05 (UTC)") instead of a long technical timestamp, and a free ticket without an economy plugin shows its price as 0.

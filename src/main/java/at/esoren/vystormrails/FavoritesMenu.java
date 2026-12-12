@@ -1,5 +1,6 @@
 package at.esoren.vystormrails;
 
+import Vystorm.vystorm_core.compat.InventoryCompat;
 import java.util.List;
 import java.util.UUID;
 import org.bukkit.Material;
@@ -114,9 +115,9 @@ final class FavoritesMenu implements InventoryHolder {
 
     static final class Clicks implements Listener {
         @EventHandler public void onClick(InventoryClickEvent event) {
-            if (!(event.getView().getTopInventory().getHolder() instanceof FavoritesMenu menu)) return;
+            if (!(InventoryCompat.top(event.getView()).getHolder() instanceof FavoritesMenu menu)) return;
             event.setCancelled(true);
-            if (event.getClickedInventory() != event.getView().getTopInventory() || !(event.getWhoClicked() instanceof Player player)) return;
+            if (event.getClickedInventory() != InventoryCompat.top(event.getView()) || !(event.getWhoClicked() instanceof Player player)) return;
             if (event.getClick() != ClickType.LEFT && event.getClick() != ClickType.RIGHT) return;
             int slot = event.getSlot();
             boolean right = event.getClick() == ClickType.RIGHT;
@@ -127,7 +128,7 @@ final class FavoritesMenu implements InventoryHolder {
         }
 
         @EventHandler public void onDrag(InventoryDragEvent event) {
-            if (event.getView().getTopInventory().getHolder() instanceof FavoritesMenu) event.setCancelled(true);
+            if (InventoryCompat.top(event.getView()).getHolder() instanceof FavoritesMenu) event.setCancelled(true);
         }
     }
 }

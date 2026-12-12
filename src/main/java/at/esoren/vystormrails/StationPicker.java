@@ -1,5 +1,6 @@
 package at.esoren.vystormrails;
 
+import Vystorm.vystorm_core.compat.InventoryCompat;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -86,7 +87,7 @@ final class StationPicker implements InventoryHolder {
 
     static final class Clicks implements Listener {
         @EventHandler public void click(InventoryClickEvent event) {
-            Inventory top = event.getView().getTopInventory();
+            Inventory top = InventoryCompat.top(event.getView());
             if (!(top.getHolder() instanceof StationPicker menu)) return;
             event.setCancelled(true);
             int slot = event.getRawSlot();
@@ -96,7 +97,7 @@ final class StationPicker implements InventoryHolder {
             });
         }
         @EventHandler public void drag(InventoryDragEvent event) {
-            if (event.getView().getTopInventory().getHolder() instanceof StationPicker) event.setCancelled(true);
+            if (InventoryCompat.top(event.getView()).getHolder() instanceof StationPicker) event.setCancelled(true);
         }
     }
 }

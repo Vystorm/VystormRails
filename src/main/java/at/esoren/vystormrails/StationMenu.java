@@ -1,5 +1,6 @@
 package at.esoren.vystormrails;
 
+import Vystorm.vystorm_core.compat.InventoryCompat;
 import Vystorm.vystorm_core.lang.Lang;
 import java.util.ArrayList;
 import java.util.List;
@@ -138,9 +139,9 @@ final class StationMenu implements InventoryHolder {
 
         @EventHandler
         public void onClick(InventoryClickEvent event) {
-            if (!(event.getView().getTopInventory().getHolder() instanceof StationMenu menu)) return;
+            if (!(InventoryCompat.top(event.getView()).getHolder() instanceof StationMenu menu)) return;
             event.setCancelled(true);
-            if (event.getClickedInventory() != event.getView().getTopInventory() || !(event.getWhoClicked() instanceof Player player)) return;
+            if (event.getClickedInventory() != InventoryCompat.top(event.getView()) || !(event.getWhoClicked() instanceof Player player)) return;
             if (!player.hasPermission("vystormrails.use") || !menu.world.equals(player.getWorld().getUID())) return;
             int slot = event.getSlot();
             // opening another menu or paying never from inside the click event
@@ -152,7 +153,7 @@ final class StationMenu implements InventoryHolder {
 
         @EventHandler
         public void onDrag(InventoryDragEvent event) {
-            if (event.getView().getTopInventory().getHolder() instanceof StationMenu) event.setCancelled(true);
+            if (InventoryCompat.top(event.getView()).getHolder() instanceof StationMenu) event.setCancelled(true);
         }
     }
 }

@@ -1,5 +1,6 @@
 package at.esoren.vystormrails;
 
+import Vystorm.vystorm_core.compat.InventoryCompat;
 import Vystorm.vystorm_core.lang.Lang;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -184,9 +185,9 @@ final class NetworkMenu implements InventoryHolder {
 
         @EventHandler
         public void onClick(InventoryClickEvent event) {
-            if (!(event.getView().getTopInventory().getHolder() instanceof NetworkMenu menu)) return;
+            if (!(InventoryCompat.top(event.getView()).getHolder() instanceof NetworkMenu menu)) return;
             event.setCancelled(true);
-            if (event.getClickedInventory() != event.getView().getTopInventory() || !(event.getWhoClicked() instanceof Player player)) return;
+            if (event.getClickedInventory() != InventoryCompat.top(event.getView()) || !(event.getWhoClicked() instanceof Player player)) return;
             if (!player.hasPermission("vystormrails.use") || !menu.world.equals(player.getWorld().getUID())) return;
             int slot = event.getSlot(), scale = menu.scale();
             Runnable back = () -> menu.show(player);
@@ -234,7 +235,7 @@ final class NetworkMenu implements InventoryHolder {
 
         @EventHandler
         public void onDrag(InventoryDragEvent event) {
-            if (event.getView().getTopInventory().getHolder() instanceof NetworkMenu) event.setCancelled(true);
+            if (InventoryCompat.top(event.getView()).getHolder() instanceof NetworkMenu) event.setCancelled(true);
         }
     }
 }

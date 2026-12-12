@@ -5,6 +5,7 @@ import static at.esoren.vystormrails.Track.railAt;
 import static at.esoren.vystormrails.Track.loaded;
 import static at.esoren.vystormrails.Track.isRail;
 
+import Vystorm.vystorm_core.compat.InventoryCompat;
 import Vystorm.vystorm_core.CoreApi;
 import Vystorm.vystorm_core._coreMethods.eventRegulator.EventStage;
 import Vystorm.vystorm_core._coreMethods.eventRegulator.EventStages;
@@ -228,7 +229,7 @@ final class RailsPlugin implements Listener {
             panels = null;
         }
         for (Player player : getServer().getOnlinePlayers()) {
-            var holder = player.getOpenInventory().getTopInventory().getHolder();
+            var holder = InventoryCompat.top(player.getOpenInventory()).getHolder();
             if (holder instanceof NetworkMenu || holder instanceof FavoritesMenu) player.closeInventory();
         }
         holds.clear();
