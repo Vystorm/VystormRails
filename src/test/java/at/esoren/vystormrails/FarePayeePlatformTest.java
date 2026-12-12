@@ -99,7 +99,7 @@ class FarePayeePlatformTest {
         set(plugin, "lang", lang);
         plugin.confirmTicket(rider, () -> {});
         verify(lang).plain(rider, "rails-ticket-quote", "price", "50 coins", "expiry",
-                java.time.Instant.ofEpochMilli(prior + 86_400_000L).toString());
+                RailsPlugin.ticketQuoteTime(prior + 86_400_000L));
         var confirm = org.mockito.ArgumentCaptor.forClass(Runnable.class);
         verify(dialogs).confirm(any(), eq(rider), any(), any(), confirm.capture(), any(), any());
         verify(vault, never()).withdraw(any(), anyDouble());
@@ -107,6 +107,11 @@ class FarePayeePlatformTest {
         confirm.getValue().run();
         verify(vault).withdraw(rider, 50);
         assertEquals(prior + 86_400_000L, fares.ticket(id, now));
+    }
+
+    @Test void ticketQuoteShowsAPlainDateAndTimeInsteadOfATimestamp() {
+        long millis = java.time.Instant.parse("2026-12-13T14:05:42.123Z").toEpochMilli();
+        assertEquals("2026-12-13 14:05", RailsPlugin.ticketQuoteTime(millis));
     }
 
     private static void set(Object target, String name, Object value) throws Exception {

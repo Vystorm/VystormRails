@@ -806,6 +806,12 @@ final class RailsPlugin implements Listener {
         return lang.plain(player, "rail-hours-minutes", "hours", minutes / 60, "minutes", minutes % 60);
     }
 
+    /** Day-ticket quote end as a plain UTC date and time ("2026-12-13 14:05"); the message adds "(UTC)" (1.26.1). */
+    static String ticketQuoteTime(long millis) {
+        return java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(java.time.ZoneOffset.UTC)
+                .format(java.time.Instant.ofEpochMilli(millis));
+    }
+
     static String clockTime(long millis) {
         return java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss 'UTC'").withZone(java.time.ZoneOffset.UTC)
                 .format(java.time.Instant.ofEpochMilli(millis));
@@ -880,8 +886,8 @@ final class RailsPlugin implements Listener {
         var economy = economy();
         if (economy == null && price > 0) { lang.send(player, "fare.no-economy"); return; }
         if (fares.all(worldId(player)).values().stream().noneMatch(amount -> amount > 0)) lang.send(player, "fare.list-none");
-        String formatted = economy == null ? String.valueOf(price) : economy.format(price);
-        String expiry = java.time.Instant.ofEpochMilli(Math.max(now, prior) + 86_400_000L).toString();
+        String formatted = economy == null ? "0" : economy.format(price);
+        String expiry = ticketQuoteTime(Math.max(now, prior) + 86_400_000L);
         core.dialogs().confirm(owner, player, lang.plain(player, "panel-buy-ticket"),
                 lang.plain(player, "rails-ticket-quote", "price", formatted, "expiry", expiry), () -> {
                     if (!player.hasPermission("vystormrails.use") || !player.hasPermission("vystormrails.ticket") || !faresEnabled()) return;

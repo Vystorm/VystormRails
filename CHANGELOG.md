@@ -1,3 +1,7 @@
+## 1.26.1 — 2026-12-12
+
+- The day-ticket question now shows a plain date and time (for example "2026-12-13 14:05 (UTC)") instead of a long technical timestamp, and a free ticket without an economy plugin shows its price as 0.
+
 ## 1.26.0 — 2026-12-09
 
 - New installs start with all gameplay features off. They switch on when you run the setup wizard: Vystorm Core shows admins a "Click to set it up" line when they join, or type `/vadmin setup VystormRails` (from the console `/vadmin setup VystormRails all`). Existing servers keep their current settings. The setup offers seven groups: speed blocks, cart blocks, smoother rides, trains, rail signs and auto-routing, freight, and fares. The network map, station directory, destinations, speedometer and the other menus stay on.
