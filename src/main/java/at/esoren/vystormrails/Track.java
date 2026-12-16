@@ -22,7 +22,8 @@ public final class Track {
     }
 
     static boolean loaded(Block block) {
-        return block.getWorld().isChunkLoaded(block.getX() >> 4, block.getZ() >> 4);
+        // Folia (1.27.0): a chunk of another region counts as not loaded, this thread may not read it
+        return RegionWork.mine(block.getWorld(), block.getX() >> 4, block.getZ() >> 4) && block.getWorld().isChunkLoaded(block.getX() >> 4, block.getZ() >> 4);
     }
 
     static boolean isRail(Material material) {

@@ -18,8 +18,9 @@ final class TrainLines implements Listener {
     static final NamespacedKey STATION = new NamespacedKey("vystormrails", "line_station");
     private static final NamespacedKey SPEED = new NamespacedKey("vystormrails", "line_speed");
     private static final NamespacedKey SUSPENDED = new NamespacedKey("vystormrails", "suspended_line");
-    private final Map<Minecart, String> observed = new WeakHashMap<>();
-    private final Set<Minecart> waitingForRepair = Collections.newSetFromMap(new WeakHashMap<>());
+    /** Written from the threads of many carts (Folia, 1.27.0): synchronized, iterated only under its lock. */
+    private final Map<Minecart, String> observed = Collections.synchronizedMap(new WeakHashMap<>());
+    private final Set<Minecart> waitingForRepair = Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
     private final RailsPlugin plugin;
     private TrainLineStore store;
     TrainLines(RailsPlugin plugin) throws Exception {
@@ -28,11 +29,12 @@ final class TrainLines implements Listener {
     void start() {
         plugin.getServer().getPluginManager().registerEvents(this, plugin.owner);
         for (World world : plugin.getServer().getWorlds())
-            for (Minecart cart : world.getEntitiesByClass(Minecart.class)) restore(cart);
+            for (Minecart cart : world.getEntitiesByClass(Minecart.class)) work().cart(cart, new RegionWork.Key("line-restore", cart.getUniqueId()), () -> restore(cart), null);
     }
     @EventHandler public void loaded(EntitiesLoadEvent event) {
         List<Minecart> carts = event.getEntities().stream().filter(Minecart.class::isInstance).map(Minecart.class::cast).toList();
-        plugin.getServer().getScheduler().runTask(plugin.owner, () -> carts.stream().filter(Entity::isValid).forEach(this::restore));
+        // next tick, each on its own thread (Folia); Core skips carts that are gone by then
+        for (Minecart cart : carts) plugin.tasks().entity(cart, () -> { if (cart.isValid()) restore(cart); });
     }
     void restore(Minecart cart) {
         if (cart.getPersistentDataContainer().has(SUSPENDED, PersistentDataType.STRING)) {
@@ -67,14 +69,23 @@ final class TrainLines implements Listener {
     }
 
     void retryServices() {
-        for (Minecart cart : List.copyOf(waitingForRepair)) {
+        List<Minecart> waiting;
+        synchronized (waitingForRepair) { waiting = List.copyOf(waitingForRepair); }
+        // each waiting cart on its own thread (Folia, 1.27.0); at once on Paper, Purpur and Spigot
+        for (Minecart cart : waiting) work().cart(cart, new RegionWork.Key("line-retry", cart.getUniqueId()), () -> retry(cart), () -> waitingForRepair.remove(cart));
+    }
+
+    private RegionWork work() { RegionWork work = plugin.work(); return work == null ? RegionWork.INLINE : work; }
+
+    private void retry(Minecart cart) {
+        {
             var data = cart.getPersistentDataContainer();
             String id = data.get(SUSPENDED, PersistentDataType.STRING);
-            if (id == null || !cart.isValid()) { waitingForRepair.remove(cart); continue; }
+            if (id == null || !cart.isValid()) { waitingForRepair.remove(cart); return; }
             TrainLine line = store.get(cart.getWorld().getUID(), id);
             int index = data.getOrDefault(INDEX, PersistentDataType.INTEGER, -1);
-            if (line == null || index < 0 || index >= line.stops().size()) { clear(cart); continue; }
-            if (!stationsExist(line, cart.getWorld())) continue;
+            if (line == null || index < 0 || index >= line.stops().size()) { clear(cart); return; }
+            if (!stationsExist(line, cart.getWorld())) return;
             data.set(LINE, PersistentDataType.STRING, id);
             data.remove(SUSPENDED);
             waitingForRepair.remove(cart);
@@ -83,6 +94,19 @@ final class TrainLines implements Listener {
         }
     }
 
+    /** 1.27.0: the loaded carts that run on a line now (for the chunk tickets of LineChunks). */
+    List<Minecart> running() {
+        List<Minecart> out = new ArrayList<>();
+        for (Minecart cart : candidates()) if (bound(cart)) out.add(cart);
+        return out;
+    }
+
+    /** The loaded carts seen on a line; whether each still runs on it is asked on its own thread (Folia, 1.27.0). */
+    List<Minecart> candidates() {
+        List<Minecart> out = new ArrayList<>();
+        synchronized (observed) { for (Minecart cart : observed.keySet()) if (cart.isValid()) out.add(cart); }
+        return out;
+    }
     boolean bound(Minecart cart) { return assigned(cart); }
     static boolean suspended(Minecart cart) { return cart.getPersistentDataContainer().has(SUSPENDED, PersistentDataType.STRING); }
     static boolean assigned(Minecart cart) { return cart.getPersistentDataContainer().has(LINE, PersistentDataType.STRING); }
@@ -239,9 +263,10 @@ final class TrainLines implements Listener {
         if (!canDelete(player, line)) return;
         try { store.remove(line); }
         catch (java.io.IOException failure) { plugin.lang().send(player, "line-save-failed"); return; }
-        for (Minecart cart : player.getWorld().getEntitiesByClass(Minecart.class))
+        for (Minecart cart : player.getWorld().getEntitiesByClass(Minecart.class)) work().cart(cart, new RegionWork.Key("line-delete " + line.id(), cart.getUniqueId()), () -> {
             if (line.id().equals(cart.getPersistentDataContainer().get(LINE, PersistentDataType.STRING))
                     || line.id().equals(cart.getPersistentDataContainer().get(SUSPENDED, PersistentDataType.STRING))) fail(cart);
+        }, null);
         plugin.lang().send(player, "line-deleted", "line", line.id());
     }
 

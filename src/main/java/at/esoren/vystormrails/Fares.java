@@ -81,13 +81,13 @@ final class Fares {
     static String key(String station) { return station == null ? "" : station.strip().toLowerCase(Locale.ROOT).replace('.', '_'); }
 
     /** Fare of a station (0 = free). */
-    double fare(String station) { return fares.getOrDefault(key(station), 0.0); }
+    synchronized double fare(String station) { return fares.getOrDefault(key(station), 0.0); }
 
-    double fare(UUID world, String station) {
+    synchronized double fare(UUID world, String station) {
         return world == null ? fare(station) : platforms.getOrDefault(new Platform(world, station), fare(station));
     }
 
-    Map<String, Double> all(UUID world) {
+    synchronized Map<String, Double> all(UUID world) {
         Map<String, Double> result = new TreeMap<>(fares);
         platforms.forEach((platform, amount) -> {
             if (platform.world().equals(world)) result.put(platform.name(), amount);
@@ -95,7 +95,7 @@ final class Fares {
         return result;
     }
 
-    void set(UUID world, String station, double amount) throws IOException {
+    synchronized void set(UUID world, String station, double amount) throws IOException {
         if (world == null) { set(station, amount); return; }
         Map<Platform, Double> updated = new HashMap<>(platforms);
         updated.put(new Platform(world, station), amount);
@@ -103,9 +103,9 @@ final class Fares {
         platforms = updated;
     }
 
-    Map<String, Double> all() { return Collections.unmodifiableMap(fares); }
+    synchronized Map<String, Double> all() { return Collections.unmodifiableMap(new java.util.TreeMap<>(fares)); }
 
-    void set(String station, double amount) throws IOException {
+    synchronized void set(String station, double amount) throws IOException {
         if (key(station).isEmpty()) throw new IllegalArgumentException("station");
         Map<String, Double> updated = new TreeMap<>(fares);
         if (!Double.isFinite(amount) || amount <= 0) updated.remove(key(station)); else updated.put(key(station), amount);
@@ -115,10 +115,10 @@ final class Fares {
     }
 
     /** End of the player's day ticket, or 0 if none is valid at {@code now}. */
-    long ticket(UUID player, long now) { long until = tickets.getOrDefault(player, 0L); return until > now ? until : 0; }
+    synchronized long ticket(UUID player, long now) { long until = tickets.getOrDefault(player, 0L); return until > now ? until : 0; }
 
     /** Adds {@code hours} to the ticket (from now, or from its end while still valid); returns the new end. */
-    long buy(UUID player, long now, int hours) throws IOException {
+    synchronized long buy(UUID player, long now, int hours) throws IOException {
         long from = Math.max(now, tickets.getOrDefault(player, 0L));
         long until = from + hours * 3_600_000L;
         Long old = tickets.put(player, until);

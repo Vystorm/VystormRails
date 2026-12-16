@@ -92,7 +92,7 @@ final class StationPicker implements InventoryHolder {
             event.setCancelled(true);
             int slot = event.getRawSlot();
             if (event.getWhoClicked() != menu.player || slot < 0 || slot >= top.getSize() || top.getItem(slot) == null) return;
-            menu.plugin.getServer().getScheduler().runTask(menu.plugin.owner, () -> {
+            menu.plugin.nextTick(menu.player, () -> {
                 if (menu.valid() && top.getViewers().contains(menu.player)) menu.click(slot);
             });
         }

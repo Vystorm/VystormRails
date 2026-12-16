@@ -45,13 +45,17 @@ final class Trains implements Listener {
     private final Lang lang;
     private final NamespacedKey linksKey;
     private final Couplings couplings = new Couplings();
-    private final Set<UUID> missingNotified = new HashSet<>();
-    private final Map<UUID, Selection> selected = new HashMap<>();
-    private final Map<UUID, Location> lastSeen = new HashMap<>();
-    private final Set<UUID> trailing = new HashSet<>();
+    private final Set<UUID> missingNotified = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final Map<UUID, Selection> selected = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<UUID, Location> lastSeen = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Set<UUID> trailing = java.util.concurrent.ConcurrentHashMap.newKeySet();
     /** Catch-up speed each follower got on top of the train speed, so it is not mistaken for the train speed next tick. */
-    private Map<UUID, Double> corrections = new HashMap<>(), nextCorrections = new HashMap<>();
-    private final Set<Material> couplers = new HashSet<>();
+    /** Catch-up speed each follower got on top of the train speed last tick, kept per train (1.27.0: trains tick on their own threads on Folia). */
+    private final Map<UUID, Double> corrections = new java.util.concurrent.ConcurrentHashMap<>();
+    /** Swapped as a whole by load(); carts on other region threads never see it half filled. */
+    private volatile Set<Material> couplers = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    /** Hands train ticks and partner updates to the owning thread (Folia); at once elsewhere and in tests. */
+    private RegionWork work = RegionWork.INLINE;
     private Predicate<UUID> held = cart -> false;
     private boolean enabled = true;
     private double spacing = 1.6, reach = 3, breakDistance = 6, cap = 1.5;
@@ -73,7 +77,7 @@ final class Trains implements Listener {
 
     void load(ConfigurationSection config, double cap) {
         this.cap = cap;
-        couplers.clear();
+        Set<Material> couplers = java.util.concurrent.ConcurrentHashMap.newKeySet();
         enabled = config == null || config.getBoolean("enabled", true);
         if (config == null) config = new org.bukkit.configuration.MemoryConfiguration();
         String coupler = config.getString("coupler", "*CHAIN").strip().toUpperCase(Locale.ROOT);
@@ -84,6 +88,7 @@ final class Trains implements Listener {
             if (material != null) couplers.add(material);
         }
         if (couplers.isEmpty() && enabled) plugin.getLogger().warning("trains.coupler: no item matches " + coupler);
+        this.couplers = couplers;
         spacing = Math.clamp(ConfigNumbers.read(config, "spacing", 1.6), 1.1, 4);
         reach = Math.clamp(ConfigNumbers.read(config, "couple-distance", 3), 1.5, 8);
         breakDistance = Math.clamp(ConfigNumbers.read(config, "break-distance", 6), spacing + 1, 16);
@@ -134,7 +139,7 @@ final class Trains implements Listener {
             return;
         }
         Selection selection = selected.get(player.getUniqueId());
-        Minecart first = selection != null && selection.until() > System.currentTimeMillis() && Bukkit.getEntity(selection.cart()) instanceof Minecart other
+        Minecart first = selection != null && selection.until() > System.currentTimeMillis() && Bukkit.getEntity(selection.cart()) instanceof Minecart other && RegionWork.mine(other)
                 && other.isValid() && !other.getUniqueId().equals(id) ? other : null;
         if (first != null && !mayLink(player, first)) return;
         event.setCancelled(true);
@@ -177,7 +182,7 @@ final class Trains implements Listener {
         if (partners.isEmpty()) return false;
         store(cart);
         for (UUID partner : partners) {
-            if (Bukkit.getEntity(partner) instanceof Minecart other) store(other);
+            if (Bukkit.getEntity(partner) instanceof Minecart other) storeLater(other);
             if (!couplings.coupled(partner)) lastSeen.remove(partner);
         }
         trailing.remove(cart.getUniqueId());
@@ -191,7 +196,7 @@ final class Trains implements Listener {
 
     private boolean maySplitNeighbours(Player player, Minecart cart) {
         for (UUID neighbour : couplings.neighbours(cart.getUniqueId())) {
-            if (!(Bukkit.getEntity(neighbour) instanceof Minecart member)) { lang.send(player, "denied"); return false; }
+            if (!(Bukkit.getEntity(neighbour) instanceof Minecart member) || !RegionWork.mine(member)) { lang.send(player, "denied"); return false; }
             if (!mayLink(player, member)) return false;
         }
         return true;
@@ -230,7 +235,7 @@ final class Trains implements Listener {
     /** Reads the links of every cart that is already loaded (plugin start, reload). */
     void restoreLoaded() {
         for (World world : Bukkit.getWorlds())
-            for (Minecart cart : world.getEntitiesByClass(Minecart.class)) restore(cart);
+            for (Minecart cart : world.getEntitiesByClass(Minecart.class)) work.cart(cart, new RegionWork.Key("restore", cart.getUniqueId()), () -> restore(cart), null);
     }
 
     /**
@@ -249,40 +254,65 @@ final class Trains implements Listener {
 
     // ---- every tick -----------------------------------------------------------------------------------------------
 
+    /** Hands train ticks to the thread of their first loaded car (1.27.0, Folia); at once everywhere else. */
+    void work(RegionWork work) { this.work = work == null ? RegionWork.INLINE : work; }
+
+    /**
+     * Every tick: each train runs on the thread of its first loaded car, which owns the cars behind it (on Paper,
+     * Purpur and Spigot all trains at once, one after the other as before). Carts no longer coupled stop following.
+     */
     void tick() {
-        if (!enabled) { trailing.clear(); corrections.clear(); nextCorrections.clear(); return; }
+        if (!enabled) { trailing.clear(); corrections.clear(); return; }
         if (couplings.carts() == 0) { trailing.clear(); corrections.clear(); return; }
-        Set<UUID> nowTrailing = new HashSet<>();
-        for (List<UUID> ids : couplings.trains()) {
-            List<Minecart> carts = new ArrayList<>(ids.size());
-            boolean complete = true;
-            for (UUID id : ids) {
-                if (Bukkit.getEntity(id) instanceof Minecart cart && cart.isValid()) carts.add(cart);
-                else { complete = false; forgetIfGone(id); }
-            }
-            if (!complete) { // part of the train is in an unloaded chunk: wait until it is back
-                for (UUID id : ids) if (lastSeen.containsKey(id) && carts.stream().noneMatch(member -> member.getUniqueId().equals(id)) && missingNotified.add(id)) {
-                    Location last = lastSeen.get(id);
-                    String position = last.getBlockX() + ", " + last.getBlockY() + ", " + last.getBlockZ();
-                    plugin.getLogger().info("Train waiting for car " + id + " near " + last.getWorld().getName() + " " + position);
-                    for (Minecart car : carts) for (Entity rider : car.getPassengers())
-                        if (rider instanceof Player player) lang.send(player, "rail-missing-car", "cart", id, "position", position);
-                }
-                for (Minecart cart : carts) cart.setVelocity(new Vector());
-                for (UUID id : ids) if (trailing.contains(id)) nowTrailing.add(id);
-                continue;
-            }
-            missingNotified.removeAll(ids);
-            for (UUID id : ids) couplings.present(id);
-            if (!checkLinks(carts)) continue;
-            run(carts, nowTrailing);
+        List<List<UUID>> trains = couplings.trains();
+        Set<UUID> coupled = new HashSet<>();
+        for (List<UUID> ids : trains) coupled.addAll(ids);
+        trailing.retainAll(coupled);
+        corrections.keySet().retainAll(coupled);
+        for (List<UUID> ids : trains) {
+            Minecart lead = null;
+            for (UUID id : ids) if (Bukkit.getEntity(id) instanceof Minecart cart && cart.isValid()) { lead = cart; break; }
+            if (lead == null) tickTrain(ids); // nothing loaded: only bookkeeping, no cart is touched
+            else work.cart(lead, new RegionWork.Key("train", ids.getFirst()), () -> tickTrain(ids), null);
         }
-        trailing.clear();
+    }
+
+    /** One tick of one train, on the thread of its first loaded car; cars of another region count as not loaded. */
+    private void tickTrain(List<UUID> ids) {
+        Map<UUID, Double> last = new HashMap<>();
+        for (UUID id : ids) { Double correction = corrections.remove(id); if (correction != null) last.put(id, correction); }
+        List<Minecart> carts = new ArrayList<>(ids.size());
+        boolean complete = true;
+        for (UUID id : ids) {
+            Entity entity = Bukkit.getEntity(id);
+            if (entity instanceof Minecart cart && cart.isValid() && RegionWork.mine(cart)) carts.add(cart);
+            else {
+                complete = false;
+                if (!(entity instanceof Minecart) || !entity.isValid()) forgetIfGone(id); // in another region it is not gone
+            }
+        }
+        if (!complete) { // part of the train is in an unloaded chunk: wait until it is back
+            for (UUID id : ids) if (lastSeen.containsKey(id) && carts.stream().noneMatch(member -> member.getUniqueId().equals(id)) && missingNotified.add(id)) {
+                Location seen = lastSeen.get(id);
+                String position = seen.getBlockX() + ", " + seen.getBlockY() + ", " + seen.getBlockZ();
+                plugin.getLogger().info("Train waiting for car " + id + " near " + seen.getWorld().getName() + " " + position);
+                for (Minecart car : carts) for (Entity rider : car.getPassengers())
+                    if (rider instanceof Player player) lang.send(player, "rail-missing-car", "cart", id, "position", position);
+            }
+            for (Minecart cart : carts) cart.setVelocity(new Vector());
+            return; // the cars keep their roles until the train is complete again
+        }
+        missingNotified.removeAll(ids);
+        for (UUID id : ids) couplings.present(id);
+        Set<UUID> nowTrailing = new HashSet<>();
+        if (checkLinks(carts)) run(carts, nowTrailing, last);
+        ids.forEach(trailing::remove);
         trailing.addAll(nowTrailing);
-        Map<UUID, Double> swap = corrections;
-        corrections = nextCorrections;
-        nextCorrections = swap;
-        nextCorrections.clear();
+    }
+
+    /** Writes the cart's links on its own thread (another region on Folia); at once elsewhere. */
+    private void storeLater(Minecart cart) {
+        work.cart(cart, new RegionWork.Key("links", cart.getUniqueId()), () -> store(cart), null);
     }
 
     /**
@@ -294,11 +324,11 @@ final class Trains implements Listener {
         Location last = lastSeen.get(id);
         World world = last == null ? null : last.getWorld();
         boolean checkable = world != null && Couplings.areaLoaded(last.getX(), last.getZ(), breakDistance,
-                (x, z) -> world.isChunkLoaded(x, z) && world.getChunkAt(x, z).isEntitiesLoaded());
+                (x, z) -> RegionWork.mine(world, x, z) && world.isChunkLoaded(x, z) && world.getChunkAt(x, z).isEntitiesLoaded());
         List<UUID> partners = couplings.missing(id, checkable, 40);
         if (partners.isEmpty()) return;
         for (UUID partner : partners) {
-            if (Bukkit.getEntity(partner) instanceof Minecart other) store(other);
+            if (Bukkit.getEntity(partner) instanceof Minecart other) storeLater(other);
             if (!couplings.coupled(partner)) lastSeen.remove(partner);
         }
         missingNotified.remove(id);
@@ -312,7 +342,7 @@ final class Trains implements Listener {
         UUID id = cart.getUniqueId();
         if (!couplings.coupled(id) && !cart.getPersistentDataContainer().has(linksKey, PersistentDataType.STRING)) return;
         for (UUID partner : couplings.removed(id)) {
-            if (Bukkit.getEntity(partner) instanceof Minecart other && !other.getUniqueId().equals(id)) store(other);
+            if (Bukkit.getEntity(partner) instanceof Minecart other && !other.getUniqueId().equals(id)) storeLater(other);
             if (!couplings.coupled(partner)) lastSeen.remove(partner);
         }
         missingNotified.remove(id);
@@ -341,7 +371,7 @@ final class Trains implements Listener {
      * One tick of a train: the fastest cart sets the speed, the cart at the front in that direction leads, every other
      * cart follows the one before it at the spacing. A train with a waiting cart stands still and closes up.
      */
-    private void run(List<Minecart> carts, Set<UUID> nowTrailing) {
+    private void run(List<Minecart> carts, Set<UUID> nowTrailing, Map<UUID, Double> lastCorrections) {
         int n = carts.size();
         Vector[] position = new Vector[n];
         for (int i = 0; i < n; i++) position[i] = carts.get(i).getLocation().toVector().setY(0);
@@ -353,7 +383,7 @@ final class Trains implements Listener {
             // towards the first cart of the list, without the catch-up speed this cart got last tick
             Vector forward = i > 0 ? position[i - 1].clone().subtract(position[i]) : position[0].clone().subtract(position[1]);
             if (forward.lengthSquared() < 1.0E-6) continue;
-            double along = cart.getVelocity().setY(0).dot(forward.normalize()) - corrections.getOrDefault(cart.getUniqueId(), 0.0);
+            double along = cart.getVelocity().setY(0).dot(forward.normalize()) - lastCorrections.getOrDefault(cart.getUniqueId(), 0.0);
             if (Math.abs(along) > Math.abs(speed)) speed = along;
         }
         boolean backwards;
@@ -389,7 +419,7 @@ final class Trains implements Listener {
             double follow = Couplings.follow(gap, spacing, pace, cap);
             cart.setMaxSpeed(Math.max(cart.getMaxSpeed(), Math.min(cap, Math.abs(follow) + 0.05)));
             cart.setVelocity(toNext.multiply(follow / gap).setY(cart.getVelocity().getY()));
-            nextCorrections.put(cart.getUniqueId(), (backwards ? -1 : 1) * (follow - pace));
+            corrections.put(cart.getUniqueId(), (backwards ? -1 : 1) * (follow - pace));
         }
     }
 

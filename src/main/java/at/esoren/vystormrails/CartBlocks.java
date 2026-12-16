@@ -5,9 +5,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumMap;
 import java.util.EnumSet;
-import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -86,12 +84,17 @@ final class CartBlocks implements Listener {
     private record Lift(int x, int z, double targetY, double step, Location exit, BlockFace onwards, double speed) {}
     private record Signal(Block rail, BlockFace onwards, double speed, int waited, String reason) {}
 
-    private final Map<Material, Double> ground = new EnumMap<>(Material.class);
-    private final Set<Material> floatOn = EnumSet.noneOf(Material.class);
-    private final Set<UUID> changed = new HashSet<>(), floating = new HashSet<>();
-    private final Map<UUID, Spin> spins = new HashMap<>();
-    private final Map<UUID, Lift> lifts = new HashMap<>();
-    private final Map<UUID, Signal> signals = new HashMap<>();
+    /** Swapped as a whole by load() (1.27.0): carts on other region threads never see them half filled. */
+    private volatile Map<Material, Double> ground = new EnumMap<>(Material.class);
+    private volatile Set<Material> floatOn = EnumSet.noneOf(Material.class);
+    private final Set<UUID> changed = java.util.concurrent.ConcurrentHashMap.newKeySet(), floating = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final Map<UUID, Spin> spins = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<UUID, Lift> lifts = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<UUID, Signal> signals = new java.util.concurrent.ConcurrentHashMap<>();
+    /** Hands each cart's tick to the thread that owns it (Folia); at once elsewhere and in tests. */
+    private RegionWork work = RegionWork.INLINE;
+
+    void work(RegionWork work) { this.work = work == null ? RegionWork.INLINE : work; }
     private BiConsumer<Player, String> notice = (player, key) -> { };
     private Trains trains;
     private Material jumpBlock, bounceBlock, shiftBlock, spinBlock, liftBlock, signalBlock;
@@ -107,10 +110,10 @@ final class CartBlocks implements Listener {
     void trains(Trains trains) { this.trains = trains; }
 
     void load(ConfigurationSection config, Logger logger) {
-        ground.clear();
-        floatOn.clear();
+        Map<Material, Double> ground = new EnumMap<>(Material.class);
+        Set<Material> floatOn = EnumSet.noneOf(Material.class);
         jumpBlock = bounceBlock = shiftBlock = spinBlock = liftBlock = signalBlock = null;
-        if (config == null) return;
+        if (config == null) { this.ground = ground; this.floatOn = floatOn; return; }
         // 1.21.0: every cart block has its own switch; "none" and an empty list keep their meaning
         ConfigurationSection grounds = RailSwitches.on(config, "slide.enabled") ? config.getConfigurationSection("ground") : null;
         if (grounds != null)
@@ -144,6 +147,8 @@ final class CartBlocks implements Listener {
         visualFire = config.getBoolean("float.visual-fire", true);
         signalBlock = RailSwitches.on(config, "signal.enabled") ? block(config.getString("signal.block", "REDSTONE_LAMP"), logger) : null;
         clearAhead = Math.clamp(config.getInt("signal.clear-ahead", 8), 0, 32);
+        this.ground = ground;
+        this.floatOn = floatOn;
     }
 
     private static Material block(String name, Logger logger) {
@@ -365,7 +370,7 @@ final class CartBlocks implements Listener {
         BlockFace heading = onwards;
         for (int i = 0; i < clearAhead && heading != null; i++) {
             Block side = at.getRelative(heading);
-            if (!side.getWorld().isChunkLoaded(side.getX() >> 4, side.getZ() >> 4)) break;
+            if (!Track.loaded(side)) break; // unloaded, or another region on Folia
             Block next = Track.railAt(side);
             if (next == null) next = Track.railAt(side.getRelative(BlockFace.UP));
             if (next == null) next = Track.railAt(side.getRelative(BlockFace.DOWN));
@@ -383,7 +388,7 @@ final class CartBlocks implements Listener {
         tellCar(cart, key);
         if (trains != null && trains.coupled(cart.getUniqueId()))
             for (UUID id : trains.train(cart.getUniqueId()))
-                if (!id.equals(cart.getUniqueId()) && Bukkit.getEntity(id) instanceof Minecart other) tellCar(other, key);
+                if (!id.equals(cart.getUniqueId()) && Bukkit.getEntity(id) instanceof Minecart other && RegionWork.mine(other)) tellCar(other, key);
     }
 
     private void tellCar(Minecart cart, String key) {
@@ -429,112 +434,117 @@ final class CartBlocks implements Listener {
     // ---- every tick -----------------------------------------------------------------------------------------------
 
     void tick(Collection<? extends Player> players) {
-        if (!spins.isEmpty()) tickSpins();
-        if (!lifts.isEmpty()) tickLifts();
-        if (!floating.isEmpty()) tickFloating();
-        if (!signals.isEmpty()) tickSignals();
-        if (steer && !changed.isEmpty()) tickSteering(players);
+        if (!spins.isEmpty()) eachCart(spins.keySet(), "spin", this::tickSpin);
+        if (!lifts.isEmpty()) eachCart(lifts.keySet(), "lift", this::tickLift);
+        if (!floating.isEmpty()) eachCart(floating, "float", this::tickFloat);
+        if (!signals.isEmpty()) eachCart(signals.keySet(), "signal", this::tickSignal);
+        if (steer && !changed.isEmpty())
+            for (Player player : players) work.cart(player, new RegionWork.Key("steer", player.getUniqueId()), () -> steer(player), null);
     }
 
-    private void tickSpins() {
-        for (Iterator<Map.Entry<UUID, Spin>> it = spins.entrySet().iterator(); it.hasNext(); ) {
-            var entry = it.next();
-            if (!(Bukkit.getEntity(entry.getKey()) instanceof Minecart cart) || !cart.isValid()) { it.remove(); continue; }
-            Spin spin = entry.getValue();
-            if (spin.ticksLeft() % 5 == 0 && !permitted(cart.getLocation().getBlock().getRelative(BlockFace.DOWN))) { it.remove(); continue; }
-            if (spin.ticksLeft() <= 0) {
-                it.remove();
-                launch(cart, spin.onwards(), spin.speed());
-                continue;
-            }
-            cart.setVelocity(new Vector());
-            cart.setRotation(cart.getLocation().getYaw() + 360f / spinTicks, cart.getLocation().getPitch());
-            Location at = cart.getLocation();
-            at.getWorld().spawnParticle(Particle.FLAME, at.clone().add(0, 0.2, 0), 2, 0.4, 0.05, 0.4, 0.01);
-            entry.setValue(new Spin(spin.ticksLeft() - 1, spin.onwards(), spin.speed()));
+    /**
+     * Runs {@code step} for every cart in {@code ids} on the cart's own thread (1.27.0, Folia); on Paper, Purpur and
+     * Spigot at once, one after the other as before. Carts that left the world leave {@code ids}.
+     */
+    private void eachCart(Set<UUID> ids, String kind, java.util.function.Consumer<Minecart> step) {
+        for (UUID id : List.copyOf(ids)) {
+            if (!(Bukkit.getEntity(id) instanceof Minecart cart) || !cart.isValid()) { ids.remove(id); continue; }
+            work.cart(cart, new RegionWork.Key(kind, id), () -> step.accept(cart), () -> ids.remove(id));
         }
     }
 
-    private void tickLifts() {
-        for (Iterator<Map.Entry<UUID, Lift>> it = lifts.entrySet().iterator(); it.hasNext(); ) {
-            var entry = it.next();
-            if (!(Bukkit.getEntity(entry.getKey()) instanceof Minecart cart) || !cart.isValid()) { it.remove(); continue; }
-            Lift lift = entry.getValue();
-            Location at = cart.getLocation();
-            double y = at.getY() + lift.step();
-            if ((int) Math.floor(y) != at.getBlockY() && !permitted(at.getWorld().getBlockAt(lift.x(), (int) Math.floor(y), lift.z()))) {
-                it.remove();
-                cart.setGravity(true);
-                continue;
-            }
-            if (lift.step() > 0 ? y >= lift.targetY() : y <= lift.targetY()) {
-                it.remove();
-                Location exit = lift.exit().clone();
-                exit.setYaw(at.getYaw());
-                compat.passengers().teleportRetainingPassengers(cart, exit);
-                launch(cart, lift.onwards(), lift.speed());
-                exit.getWorld().playSound(exit, Sound.BLOCK_CHAIN_BREAK, 0.6f, 1.2f);
-                continue;
-            }
-            cart.setVelocity(new Vector());
-            compat.passengers().teleportRetainingPassengers(cart, new Location(at.getWorld(), lift.x() + 0.5, y, lift.z() + 0.5, at.getYaw(), at.getPitch()));
+    private void tickSpin(Minecart cart) {
+        UUID id = cart.getUniqueId();
+        Spin spin = spins.get(id);
+        if (spin == null) return;
+        if (spin.ticksLeft() % 5 == 0 && !permitted(cart.getLocation().getBlock().getRelative(BlockFace.DOWN))) { spins.remove(id); return; }
+        if (spin.ticksLeft() <= 0) {
+            spins.remove(id);
+            launch(cart, spin.onwards(), spin.speed());
+            return;
         }
+        cart.setVelocity(new Vector());
+        cart.setRotation(cart.getLocation().getYaw() + 360f / spinTicks, cart.getLocation().getPitch());
+        Location at = cart.getLocation();
+        at.getWorld().spawnParticle(Particle.FLAME, at.clone().add(0, 0.2, 0), 2, 0.4, 0.05, 0.4, 0.01);
+        spins.put(id, new Spin(spin.ticksLeft() - 1, spin.onwards(), spin.speed()));
+    }
+
+    private void tickLift(Minecart cart) {
+        UUID id = cart.getUniqueId();
+        Lift lift = lifts.get(id);
+        if (lift == null) return;
+        Location at = cart.getLocation();
+        double y = at.getY() + lift.step();
+        if ((int) Math.floor(y) != at.getBlockY() && !permitted(at.getWorld().getBlockAt(lift.x(), (int) Math.floor(y), lift.z()))) {
+            lifts.remove(id);
+            cart.setGravity(true);
+            return;
+        }
+        if (lift.step() > 0 ? y >= lift.targetY() : y <= lift.targetY()) {
+            lifts.remove(id);
+            Location exit = lift.exit().clone();
+            exit.setYaw(at.getYaw());
+            compat.passengers().teleportRetainingPassengers(cart, exit);
+            launch(cart, lift.onwards(), lift.speed());
+            exit.getWorld().playSound(exit, Sound.BLOCK_CHAIN_BREAK, 0.6f, 1.2f);
+            return;
+        }
+        cart.setVelocity(new Vector());
+        compat.passengers().teleportRetainingPassengers(cart, new Location(at.getWorld(), lift.x() + 0.5, y, lift.z() + 0.5, at.getYaw(), at.getPitch()));
     }
 
     /** Waiting carts check their signal every 5 ticks and leave once it is clear (or the signal block is gone). */
-    private void tickSignals() {
-        for (Iterator<Map.Entry<UUID, Signal>> it = signals.entrySet().iterator(); it.hasNext(); ) {
-            var entry = it.next();
-            if (!(Bukkit.getEntity(entry.getKey()) instanceof Minecart cart) || !cart.isValid()) { it.remove(); continue; }
-            Signal signal = entry.getValue();
-            int waited = signal.waited() + 1;
-            if (waited % 5 == 0) {
-                Block rail = signal.rail();
-                boolean gone = signalBlock == null || !Track.isRail(rail.getType()) || rail.getRelative(BlockFace.DOWN).getType() != signalBlock
-                        || !permitted(rail.getRelative(BlockFace.DOWN));
-                String stop = gone ? null : signalStop(cart, rail, signal.onwards());
-                if (stop == null) {
-                    it.remove();
-                    launch(cart, signal.onwards(), signal.speed());
-                    rail.getWorld().playSound(rail.getLocation(), Sound.BLOCK_NOTE_BLOCK_BELL, 0.6f, 1.4f);
-                    continue;
-                }
-                if (!stop.equals(signal.reason()) || waited % 600 == 0) tellRiders(cart, stop);
-                signal = new Signal(rail, signal.onwards(), signal.speed(), waited, stop);
+    private void tickSignal(Minecart cart) {
+        UUID id = cart.getUniqueId();
+        Signal signal = signals.get(id);
+        if (signal == null) return;
+        int waited = signal.waited() + 1;
+        if (waited % 5 == 0) {
+            Block rail = signal.rail();
+            boolean gone = signalBlock == null || !Track.isRail(rail.getType()) || rail.getRelative(BlockFace.DOWN).getType() != signalBlock
+                    || !permitted(rail.getRelative(BlockFace.DOWN));
+            String stop = gone ? null : signalStop(cart, rail, signal.onwards());
+            if (stop == null) {
+                signals.remove(id);
+                launch(cart, signal.onwards(), signal.speed());
+                rail.getWorld().playSound(rail.getLocation(), Sound.BLOCK_NOTE_BLOCK_BELL, 0.6f, 1.4f);
+                return;
             }
-            cart.setVelocity(new Vector());
-            entry.setValue(new Signal(signal.rail(), signal.onwards(), signal.speed(), waited, signal.reason()));
+            if (!stop.equals(signal.reason()) || waited % 600 == 0) tellRiders(cart, stop);
+            signal = new Signal(rail, signal.onwards(), signal.speed(), waited, stop);
         }
+        cart.setVelocity(new Vector());
+        signals.put(id, new Signal(signal.rail(), signal.onwards(), signal.speed(), waited, signal.reason()));
     }
 
-    private void tickFloating() {
-        for (Iterator<UUID> it = floating.iterator(); it.hasNext(); ) {
-            if (!(Bukkit.getEntity(it.next()) instanceof Minecart cart) || !cart.isValid()) { it.remove(); continue; }
-            Block at = cart.getLocation().getBlock();
-            Block fluid = floatBlock(at);
-            boolean denied = fluid != null && !permitted(fluid);
-            if (fluid == null || denied || Track.railAt(at) != null) {
-                it.remove();
-                cart.setGravity(true);
-                fire.suppress(cart, false);
-                if (!denied) {
-                    cart.setFireTicks(0);
-                    for (Entity rider : cart.getPassengers()) rider.setFireTicks(0);
-                }
-                continue;
+    private void tickFloat(Minecart cart) {
+        UUID id = cart.getUniqueId();
+        if (!floating.contains(id)) return;
+        Block at = cart.getLocation().getBlock();
+        Block fluid = floatBlock(at);
+        boolean denied = fluid != null && !permitted(fluid);
+        if (fluid == null || denied || Track.railAt(at) != null) {
+            floating.remove(id);
+            cart.setGravity(true);
+            fire.suppress(cart, false);
+            if (!denied) {
+                cart.setFireTicks(0);
+                for (Entity rider : cart.getPassengers()) rider.setFireTicks(0);
             }
-            for (int i = 0; i < 8 && fluid(fluid.getRelative(BlockFace.UP)); i++) fluid = fluid.getRelative(BlockFace.UP);
-            double surface = fluid.getY() + 0.875;
-            Vector velocity = cart.getVelocity();
-            velocity.setX(velocity.getX() * 0.96).setZ(velocity.getZ() * 0.96);
-            velocity.setY(Math.clamp((surface - 0.3 - cart.getLocation().getY()) * 0.25, -0.15, 0.1));
-            for (Entity rider : cart.getPassengers()) {
-                rider.setFireTicks(0);
-                if (rider instanceof Player player) velocity = paddle(player, velocity);
-            }
-            cart.setFireTicks(0);
-            cart.setVelocity(velocity);
+            return;
         }
+        for (int i = 0; i < 8 && fluid(fluid.getRelative(BlockFace.UP)); i++) fluid = fluid.getRelative(BlockFace.UP);
+        double surface = fluid.getY() + 0.875;
+        Vector velocity = cart.getVelocity();
+        velocity.setX(velocity.getX() * 0.96).setZ(velocity.getZ() * 0.96);
+        velocity.setY(Math.clamp((surface - 0.3 - cart.getLocation().getY()) * 0.25, -0.15, 0.1));
+        for (Entity rider : cart.getPassengers()) {
+            rider.setFireTicks(0);
+            if (rider instanceof Player player) velocity = paddle(player, velocity);
+        }
+        cart.setFireTicks(0);
+        cart.setVelocity(velocity);
     }
 
     /** Boat controls: A/D turn, W speeds up to the float speed, S brakes. */
@@ -552,15 +562,15 @@ final class CartBlocks implements Listener {
         return velocity;
     }
 
-    /** Riders of sliding carts steer with A/D, brake with S and push a little with W. */
-    private void tickSteering(Collection<? extends Player> players) {
-        for (Player player : players) {
-            if (!(player.getVehicle() instanceof Minecart cart) || !changed.contains(cart.getUniqueId()) || !cart.isOnGround()) continue;
-            if (Track.railAt(cart.getLocation().getBlock()) != null || floating.contains(cart.getUniqueId())) continue;
+    /** Riders of sliding carts steer with A/D, brake with S and push a little with W; on the rider's thread. */
+    private void steer(Player player) {
+        {
+            if (!(player.getVehicle() instanceof Minecart cart) || !changed.contains(cart.getUniqueId()) || !cart.isOnGround()) return;
+            if (Track.railAt(cart.getLocation().getBlock()) != null || floating.contains(cart.getUniqueId())) return;
             if (!permitted(slideBlock(cart.getLocation().getBlock()))) {
                 changed.remove(cart.getUniqueId());
                 restore(cart);
-                continue;
+                return;
             }
             CartCompat.Input input = controls.read(player);
             Vector velocity = cart.getVelocity();
@@ -651,7 +661,7 @@ final class CartBlocks implements Listener {
         modified.addAll(floating);
         modified.addAll(lifts.keySet());
         for (UUID id : modified) {
-            if (!(Bukkit.getEntity(id) instanceof Minecart cart)) continue;
+            if (!(Bukkit.getEntity(id) instanceof Minecart cart) || !RegionWork.mine(cart)) continue; // Folia: only what this thread owns
             release(cart);
         }
         changed.clear();

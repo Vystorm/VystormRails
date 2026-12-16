@@ -20,7 +20,7 @@ import org.bukkit.plugin.Plugin;
 final class RailsPlaceholders {
     static final String NAMESPACE = "rails";
     static final List<String> KEYS = List.of("destination", "speed_kmh", "max_kmh", "destination_distance", "riding",
-            "ticket_remaining", "has_ticket", "favorites_count", "stations_count", "nearest_station", "fare");
+            "ticket_remaining", "has_ticket", "favorites_count", "stations_count", "nearest_station", "fare", "trip_seconds", "trip_time");
 
     /** What the values read, looked up at call time. */
     interface Source {
@@ -36,6 +36,18 @@ final class RailsPlaceholders {
         double fare(String station);
         default double fare(Player player, String station) { return fare(station); }
         int favorites(Player player);
+        /** 1.27.0: when the player got into the cart he rides (epoch millis), 0 when he does not ride one. */
+        default long rideStarted(Player player) { return 0; }
+    }
+
+    /** 1.27.0: seconds since the ride began, -1 when the player does not ride a cart. */
+    static long tripSeconds(long started, long now) { return started <= 0 ? -1 : Math.max(0, (now - started) / 1000); }
+
+    /** 1.27.0: a trip time as m:ss, or h:mm:ss from one hour on. */
+    static String tripTime(long seconds) {
+        if (seconds < 0) return "";
+        return seconds >= 3600 ? String.format(java.util.Locale.ROOT, "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
+                : String.format(java.util.Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60);
     }
 
     private RailsPlaceholders() {}
@@ -80,6 +92,12 @@ final class RailsPlaceholders {
             double fare = context.player() == null ? s.fare(station) : s.fare(context.player(), station);
             return fare == Math.rint(fare) ? Long.toString((long) fare) : Double.toString(fare);
         }).arguments("<station>"));
+        add(ns, lang, PlaceholderValue.player("trip_seconds", p -> {
+            long seconds = p.getVehicle() instanceof Minecart ? tripSeconds(s.rideStarted(p), System.currentTimeMillis()) : -1;
+            return seconds < 0 ? "" : seconds;
+        }));
+        add(ns, lang, PlaceholderValue.player("trip_time", p ->
+                p.getVehicle() instanceof Minecart ? tripTime(tripSeconds(s.rideStarted(p), System.currentTimeMillis())) : ""));
         return ns;
     }
 

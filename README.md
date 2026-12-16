@@ -19,9 +19,9 @@ Create a repeating line over existing named station signs:
 
 `assign` and `stop` apply to the leading cart you ride or target, subject to existing cart ownership and `vystormrails.train`. Only the line owner or `vystormrails.admin` can delete a definition. `/rails line list` lists the world's lines. Station names may contain spaces; `|` separates stops and the final `@` introduces an offset in seconds.
 
-Each line has 2–16 distinct ordered stations and a repeating period of 30–86,400 seconds. Offsets must increase and remain within the period. Departure slots are anchored to the Unix clock: a late cart waits for the next available slot, respects the station sign's minimum dwell, then targets the next stop and loops. `/rails departures [station]` is a chat station timetable showing scheduled departures, not a live arrival estimate; since 1.23.0 the Rails menu shows the same departures for the selected station (in the chest map: right-click a station). It does not spawn trains, reserve tracks or guarantee that disconnected tracks form a route; the existing sign/router network still handles movement.
+Each line has 2–16 distinct ordered stations and a repeating period of 30–86,400 seconds. Offsets must increase and remain within the period. Departure slots are anchored to the Unix clock: a late cart waits for the next available slot, respects the station sign's minimum dwell, then targets the next stop and loops. `/rails departures [station]` is a chat station timetable showing scheduled departures, not a live arrival estimate; since 1.23.0 the Rails menu shows the same departures for the selected station (in the chest map: right-click a station). It does not spawn trains or guarantee that disconnected tracks form a route; the existing sign/router network still handles movement. Free platforms (1.27.0): when its stop is over, a cart waits while another cart still stands at the station it heads for next and shows "Waiting: platform NAME is taken" to its riders; after `stations.max-platform-wait-seconds` (default 60) it leaves anyway, and two carts waiting for each other never block each other (`stations.wait-for-free-platform`).
 
-Definitions persist atomically in `lines.yml` (16 per owner, 128 total); the world's UUID scopes its names. Cart bindings and station deadlines persist in entity data and are restored when entities load. Missing/deleted stations or invalid saved lines stop and unbind the cart. Unloaded tracks remain unloaded. Corrupt timetable files are preserved and disable only the new timetable service.
+Definitions persist atomically in `lines.yml` (16 per owner, 128 total); the world's UUID scopes its names. Cart bindings and station deadlines persist in entity data and are restored when entities load. Missing/deleted stations or invalid saved lines stop and unbind the cart. Since 1.27.0 carts on a line keep running when no player is near: the chunk of each line cart (and of every cart of its train) and the chunk it heads into stay loaded, also after a restart (`kept-chunks.yml`); `lines.keep-chunks-loaded` switches this off, `lines.max-kept-carts` (default 16) limits it. Riders see "Next stop: NAME" in the action bar when a line cart leaves a station (`lines.announce-next-stop`). Corrupt timetable files are preserved and disable only the new timetable service.
 
 **Minecarts that are worth building rails for.** Faster tracks, stations, destinations, switches, trains and auto-routing – with blocks and signs, no extra plugins besides Vystorm Core.
 
@@ -51,11 +51,11 @@ Definitions persist atomically in `lines.yml` (16 per owner, 128 total); the wor
 - **No clutter:** leaving or breaking your cart puts it straight back into your inventory.
 - **Vanilla stays vanilla:** powered rails launch, activator rails eject, hoppers load – Rails does not duplicate them.
 - Texts in seven languages: English, German, French, Italian, Brazilian Portuguese, Russian and Simplified Chinese (`lang/*.yml`). `config.yml` is editable in game with `/vadmin config`.
-- Tested on Paper and Purpur 26.2, Paper 1.20.6 and Spigot 26.2. Plugin bytecode requires Java 21+; use the Java version required by your server (Java 25 for current Paper). Needs [Vystorm Core](https://www.spigotmc.org/resources/139848/) 0.84.0+ (free).
+- Tested on Paper and Purpur 26.2, Paper 1.20.6, Spigot 26.2 and Folia 26.3. Plugin bytecode requires Java 21+; use the Java version required by your server (Java 25 for current Paper). Needs [Vystorm Core](https://www.spigotmc.org/resources/139848/) 0.88.0+ (free).
 
 ## Area flags
 
-With Vystorm Core 0.74.0 or newer and Vystorm Protect, open **Plugins** in the Protect area menu to control these features locally. Global configuration switches still apply. Rails needs Core 0.84.0 or newer.
+With Vystorm Core 0.74.0 or newer and Vystorm Protect, open **Plugins** in the Protect area menu to control these features locally. Global configuration switches still apply. Rails needs Core 0.88.0 or newer.
 
 | Flag | What denying it switches off |
 | --- | --- |
@@ -82,7 +82,7 @@ A command of a switched-off feature answers "This feature is switched off on thi
 
 ## Placeholders (1.21.0)
 
-With Vystorm Core 0.65.0 the plugin registers the namespace `rails`: `destination`, `speed_kmh`, `max_kmh`, `destination_distance`, `riding`, `ticket_remaining`, `has_ticket`, `favorites_count`, `stations_count`, `nearest_station`, `fare` (with a station name as argument). Each works as `%vystorm_rails_<key>%` (also through PlaceholderAPI) and as `{rails:<key>}` in Vystorm texts; `/vadmin placeholders rails` lists them. Examples: `%vystorm_rails_speed_kmh%` and `%vystorm_rails_fare_central%`. A value of a switched-off feature is empty. All values answer on the server thread only.
+With Vystorm Core 0.65.0 the plugin registers the namespace `rails`: `destination`, `speed_kmh`, `max_kmh`, `destination_distance`, `riding`, `ticket_remaining`, `has_ticket`, `favorites_count`, `stations_count`, `nearest_station`, `fare` (with a station name as argument), and since 1.27.0 `trip_seconds` and `trip_time` (time since the player got into the cart, `m:ss`; empty when not riding). Each works as `%vystorm_rails_<key>%` (also through PlaceholderAPI) and as `{rails:<key>}` in Vystorm texts; `/vadmin placeholders rails` lists them. Examples: `%vystorm_rails_speed_kmh%` and `%vystorm_rails_fare_central%`. A value of a switched-off feature is empty. All values answer on the server thread only.
 
 ## Rankings (1.22.0)
 

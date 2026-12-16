@@ -46,7 +46,8 @@ final class RailSwitches {
     static final List<String> DECLARED = List.of("speed.slow-before-curves", "collisions.push-mobs",
             "collisions.pass-through-players", "collisions.empty-carts-pick-up-mobs", "pickup.on-exit", "pickup.on-break",
             "arrival.title", "arrival.clear-destination", "routing.player-menu", "cart-blocks.spin.reverse",
-            "cart-blocks.float.visual-fire");
+            "cart-blocks.float.visual-fire", "stations.wait-for-free-platform", "lines.announce-next-stop",
+            "lines.keep-chunks-loaded");
 
     private RailSwitches() {}
 

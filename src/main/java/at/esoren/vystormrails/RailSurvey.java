@@ -1,24 +1,35 @@
 package at.esoren.vystormrails;
 
-import java.util.ArrayDeque;
-import java.util.HashSet;
+import java.util.Queue;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import org.bukkit.Chunk;
 import org.bukkit.ChunkSnapshot;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.event.world.ChunkLoadEvent;
 
-/** Survey loaded chunks incrementally, without keeping any chunk loaded. */
+/**
+ * Survey loaded chunks incrementally, without keeping any chunk loaded. The global clock picks the chunk; the 16
+ * columns of each tick are read on the thread that owns the chunk (1.27.0, Folia), one slice at a time. On Paper,
+ * Purpur and Spigot the slice runs at once, as before.
+ */
 final class RailSurvey {
     private record Key(UUID world, int x, int z) {}
+    /** Ticks a slice may wait for its region before the chunk is given up (Folia only; Paper runs it at once). */
+    private static final int SLICE_TIMEOUT = 200;
     private final RailsPlugin plugin;
-    private final ArrayDeque<Key> queue = new ArrayDeque<>();
-    private final Set<Key> pending = new HashSet<>();
-    private Key active;
-    private ChunkSnapshot snapshot;
-    private int column, completed;
+    private final Queue<Key> queue = new ConcurrentLinkedQueue<>();
+    private final Set<Key> pending = ConcurrentHashMap.newKeySet();
+    private volatile Key active;
+    private volatile ChunkSnapshot snapshot;
+    private volatile int column, completed;
+    /** The slice handed to a region and not run yet (0: none); a late slice of a given-up chunk does nothing. */
+    private volatile long inFlight;
+    private long slices;
+    private int waited;
 
     RailSurvey(RailsPlugin plugin) { this.plugin = plugin; }
 
@@ -36,15 +47,34 @@ final class RailSurvey {
     }
 
     void tick() {
+        if (inFlight != 0) {
+            if (++waited < SLICE_TIMEOUT) return;
+            inFlight = 0;
+            finish();
+        }
         if (active == null) active = queue.poll();
-        if (active == null) return;
-        World world = plugin.getServer().getWorld(active.world());
-        if (world == null || !world.isChunkLoaded(active.x(), active.z())) { finish(); return; }
-        if (snapshot == null) snapshot = world.getChunkAt(active.x(), active.z()).getChunkSnapshot(false, false, false);
+        Key chunk = active;
+        if (chunk == null) return;
+        World world = plugin.getServer().getWorld(chunk.world());
+        if (world == null) { finish(); return; }
+        long slice = ++slices;
+        inFlight = slice;
+        waited = 0;
+        RegionWork work = plugin.work();
+        (work == null ? RegionWork.INLINE : work).place(world, chunk.x(), chunk.z(), () -> {
+            try { if (inFlight == slice) slice(world, chunk); }
+            finally { if (inFlight == slice) inFlight = 0; }
+        });
+    }
+
+    /** One tick's 16 columns of the active chunk, on the thread that owns it. */
+    private void slice(World world, Key chunk) {
+        if (!world.isChunkLoaded(chunk.x(), chunk.z())) { finish(); return; }
+        if (snapshot == null) snapshot = world.getChunkAt(chunk.x(), chunk.z()).getChunkSnapshot(false, false, false);
         Network network = plugin.network(world);
         for (int end = column + 16; column < end; column++) {
             int x = column & 15, z = column >> 4;
-            int wx = active.x() * 16 + x, wz = active.z() * 16 + z;
+            int wx = chunk.x() * 16 + x, wz = chunk.z() * 16 + z;
             for (int y = world.getMinHeight(); y < world.getMaxHeight(); y++) {
                 var material = snapshot.getBlockType(x, y, z);
                 if (Track.isRail(material) && Track.isRail(world.getBlockAt(wx, y, wz).getType())) { network.add(wx, wz); }
@@ -63,7 +93,8 @@ final class RailSurvey {
     }
 
     private void finish() {
-        pending.remove(active);
+        Key done = active;
+        if (done != null) pending.remove(done);
         active = null;
         snapshot = null;
         column = 0;

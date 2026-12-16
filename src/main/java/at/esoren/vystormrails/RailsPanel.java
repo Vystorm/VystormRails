@@ -8,7 +8,6 @@ import Vystorm.vystorm_core.panel.Ui;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -70,8 +69,9 @@ final class RailsPanel {
 
     private final RailsPlugin plugin;
     private final boolean favorites;
-    private final Map<UUID, String> selected = new HashMap<>();
-    private final Map<UUID, View> views = new HashMap<>();
+    /** Per player, written on each player's own thread (Folia, 1.27.0). */
+    private final Map<UUID, String> selected = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<UUID, View> views = new java.util.concurrent.ConcurrentHashMap<>();
     private final Actions actions = new Actions() {
         @Override public Result change(Player player, Overview snapshot, String operation, Object value) {
             return act(player, snapshot, operation, value);
@@ -215,7 +215,7 @@ final class RailsPanel {
                 else plugin.editFare(player, station.name(), () -> { if (favorites) plugin.openFavorites(player); else plugin.openNetwork(player); });
             }
             case "lines" -> plugin.lineMenu(player);
-            case "hub" -> player.performCommand("vmenu");
+            case "hub" -> plugin.playerCommand(player, "vmenu");
             case "clear" -> plugin.setDestination(player, null);
             case "ticket" -> {
                 if (snapshot.board() == null || !snapshot.board().tickets() || !player.hasPermission("vystormrails.ticket")) return missing(player);

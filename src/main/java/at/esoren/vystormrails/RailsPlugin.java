@@ -21,7 +21,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -92,7 +91,7 @@ final class RailsPlugin implements Listener {
         }
     }
 
-    private final Map<SignKey, Optional<RailSign>> signCache = new HashMap<>();
+    private final Map<SignKey, Optional<RailSign>> signCache = new java.util.concurrent.ConcurrentHashMap<>();
     private static final NamespacedKey PLATFORM = new NamespacedKey("vystormrails", "platform");
     private static final NamespacedKey PLATFORM_WORLD = new NamespacedKey("vystormrails", "platform_world");
     private static NamespacedKey platformKey(Player player) { return new NamespacedKey("vystormrails", "platform/" + player.getWorld().getUID()); }
@@ -118,12 +117,13 @@ final class RailsPlugin implements Listener {
     private static final NamespacedKey PARK = new NamespacedKey("vystormrails", "park_on_exit");
     private static final NamespacedKey QUIET = new NamespacedKey("vystormrails", "quiet");
     private static final NamespacedKey HIDE_SPEED = new NamespacedKey("vystormrails", "hide_speed");
-    private final Map<UUID, Long> noticeUntil = new HashMap<>();
-    private final Map<UUID, Hold> holds = new HashMap<>();
-    private final Map<Material, Double> blockSpeeds = new EnumMap<>(Material.class);
-    private final Map<UUID, Network> networks = new HashMap<>();
+    private final Map<UUID, Long> noticeUntil = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<UUID, Hold> holds = new java.util.concurrent.ConcurrentHashMap<>();
+    /** Rebuilt as a whole by load() (1.27.0): carts on other region threads never see a half-filled map. */
+    private volatile Map<Material, Double> blockSpeeds = new EnumMap<>(Material.class);
+    private final Map<UUID, Network> networks = new java.util.concurrent.ConcurrentHashMap<>();
     /** Worlds whose network file was unreadable: moved aside and not saved until the next restart. */
-    private final java.util.Set<UUID> brokenNetworks = new java.util.HashSet<>();
+    private final java.util.Set<UUID> brokenNetworks = java.util.concurrent.ConcurrentHashMap.newKeySet();
     /** The Core hub; set first thing in onEnable. */
     private Vystorm.vystorm_core.API core;
     /** Created in onEnable: the cart blocks need Core's compatibility parts. */
@@ -137,6 +137,10 @@ final class RailsPlugin implements Listener {
     private Lang lang;
     private RailsPanels panels;
     private TaskGroup tasks;
+    /** Hands cart and chunk work to the thread that owns it (Folia); at once on Paper, Purpur and Spigot. */
+    private RegionWork work;
+    /** The rail each held cart stood on at its last hold tick: the free-platform check of carts in other regions. */
+    private final Map<UUID, Long> heldAt = new java.util.concurrent.ConcurrentHashMap<>();
     private NamespacedKey speedKey, destKey, ownerKey;
     private TrainLines lines;
     private Fares fares;
@@ -151,18 +155,46 @@ final class RailsPlugin implements Listener {
      * Kept as "off" flags so a plugin object without load() (tests) behaves as before: everything on.
      */
     private boolean signsOff, destinationsOff, linesOff;
+    /** 1.27.0: wait while the next platform is taken ({@code stations.wait-for-free-platform}), announce the next stop of a line. */
+    private boolean waitForPlatform = true, announceNextStop = true;
+    private long platformWaitMillis = 60_000;
+    /** Carts whose stop is over but whose next platform is taken: cart -> {packed target platform, wait start}. */
+    private final Map<UUID, long[]> platformWaits = new java.util.concurrent.ConcurrentHashMap<>();
+    /** 1.27.0: when each riding player got into his cart, for the trip_time placeholder. */
+    private final Map<UUID, Long> rideStarts = new java.util.concurrent.ConcurrentHashMap<>();
+    /** 1.27.0: chunk tickets for carts on scheduled lines ({@code lines.keep-chunks-loaded}). */
+    private LineChunks lineChunks;
+    private boolean keepLineChunks = true;
+    private int maxKeptCarts = 16;
 
     /** The Core hub for the classes of this plugin (they get the plugin in their constructor). */
     Vystorm.vystorm_core.API core() { return core; }
 
+    /** Cart and chunk work on the owning thread (1.27.0); everything at once before onEnable (tests). */
+    RegionWork work() { return work == null ? RegionWork.INLINE : work; }
+
+    /** This plugin's task group (1.27.0), created first thing in onEnable. */
+    TaskGroup tasks() { return tasks; }
+
+    /** Work for a player on his next tick, on his thread (Folia); skipped when he left by then. */
+    void nextTick(Player player, Runnable action) { tasks.entity(player, action); }
+
+    /** A command as the player, on his thread (Folia); at once on Paper, Purpur and Spigot. */
+    void playerCommand(Player player, String line) {
+        if (tasks == null) player.performCommand(line); else tasks.command(player, line);
+    }
+
     void onEnable() {
         core = CoreApi.api().orElseThrow();
+        tasks = core.tasks().of(owner, "rails");
+        work = new RegionWork(tasks);
 
         core.admin().updates().spigot(owner, 140076);
         owner.saveDefaultConfig();
         lang = core.lang().register(owner);
         flags = RailsFlags.create(CoreApi.has("area-flags"), core, owner, lang);
         cartBlocks = new CartBlocks(core.compat(), flags);
+        cartBlocks.work(work);
         cartBlocks.reportCompatibility(getLogger());
         speedKey = new NamespacedKey(owner, "speed");
         destKey = new NamespacedKey(owner, "dest");
@@ -171,6 +203,7 @@ final class RailsPlugin implements Listener {
         try { lines = new TrainLines(this); }
         catch (Exception failure) { getLogger().severe("Train timetables unavailable; preserving lines.yml: " + failure); }
         trains = new Trains(owner, lang, flags);
+        trains.work(work);
         trains.held(cart -> holds.containsKey(cart) || cartBlocks.busy(cart));
         cartBlocks.trains(trains);
         rides = new RideCounts(getDataFolder().toPath().resolve("riders.yml"), core.data().files());
@@ -196,7 +229,6 @@ final class RailsPlugin implements Listener {
         trains.handleSharedEvents(core.priority().stages());
         CartRemovals.register(owner, cartBlocks, trains);
         trains.restoreLoaded();
-        tasks = core.tasks().of(owner, "rails");
         RailSurvey survey = new RailSurvey(this);
         survey.start();
         tasks.timer(1L, 1L, survey::tick);
@@ -208,8 +240,13 @@ final class RailsPlugin implements Listener {
         tasks.timer(10L, 10L, this::tickSpeedometer);
         tasks.timer(6000L, 6000L, () -> saveNetworks(true));
         if (lines != null) lines.start();
+        lineChunks = new LineChunks(owner, getDataFolder().toPath().resolve("kept-chunks.yml"), core.data().files(), getLogger());
+        if (lines != null && getConfig().getBoolean("lines.keep-chunks-loaded", true) && RailSwitches.on(getConfig(), RailSwitches.LINES))
+            lineChunks.restore(System.currentTimeMillis());
+        tasks.timer(20L, 20L, this::tickLineChunks);
         for (World world : getServer().getWorlds())
-            for (Minecart cart : world.getEntitiesByClass(Minecart.class)) restoreWait(cart);
+            for (Minecart cart : world.getEntitiesByClass(Minecart.class))
+                work.cart(cart, new RegionWork.Key("wait", cart.getUniqueId()), () -> restoreWait(cart), null);
         core.settings().config().register(owner, "config.yml", this::load);
         describeSwitches();
         try {
@@ -228,10 +265,13 @@ final class RailsPlugin implements Listener {
             catch (RuntimeException failure) { getLogger().fine("Rail panels could not close: " + failure); }
             panels = null;
         }
+        if (tasks != null) tasks.close();
         for (Player player : getServer().getOnlinePlayers()) {
+            if (!RegionWork.mine(player)) continue; // Folia: players are kicked before plugins stop
             var holder = InventoryCompat.top(player.getOpenInventory()).getHolder();
             if (holder instanceof NetworkMenu || holder instanceof FavoritesMenu) player.closeInventory();
         }
+        if (lineChunks != null) lineChunks.release();
         holds.clear();
         signCache.clear();
         if (cartBlocks != null) cartBlocks.clear();
@@ -297,6 +337,8 @@ final class RailsPlugin implements Listener {
             else config.label(plugin, path, label, description);
         }
         config.label(plugin, "lines.late-grace-seconds", lang.ref("rail-grace"), lang.ref("rail-grace-desc"));
+        config.label(plugin, "stations.max-platform-wait-seconds", lang.ref("rail-platform-wait"), lang.ref("rail-platform-wait-desc"));
+        config.label(plugin, "lines.max-kept-carts", lang.ref("rail-kept-carts"), lang.ref("rail-kept-carts-desc"));
     }
 
     /** Scheduled lines while lines.enabled is on, else null (1.21.0): carts then ride as if no line were set. */
@@ -315,6 +357,7 @@ final class RailsPlugin implements Listener {
             public double fare(Player player, String station) { return fares == null ? 0 : fares.fare(worldId(player), station); }
             public double fare(String station) { return fares == null ? 0 : fares.fare(station); }
             public int favorites(Player player) { return Favorites.read(player, player.getWorld().getUID()).size(); }
+            public long rideStarted(Player player) { return rideStarts == null ? 0 : rideStarts.getOrDefault(player.getUniqueId(), 0L); }
         };
     }
 
@@ -366,7 +409,7 @@ final class RailsPlugin implements Listener {
         } catch (RuntimeException | LinkageError unavailable) { getLogger().fine("Tutorial registration unavailable: " + unavailable); }
     }
     private java.util.Set<String> acceptedHeaders = java.util.Set.of();
-    private final java.util.Set<SignKey> oldSigns = new java.util.HashSet<>();
+    private final java.util.Set<SignKey> oldSigns = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     private void loadHeaders(String oldHeader) {
         Path file = getDataFolder().toPath().resolve("sign-headers.txt");
@@ -449,7 +492,7 @@ final class RailsPlugin implements Listener {
         linesOff = !RailSwitches.on(getConfig(), RailSwitches.LINES);
         curveSpeed = Math.clamp(ConfigNumbers.read(getConfig(), "speed.curve-speed", 0.4), 0.05, cap);
         lookahead = Math.clamp(getConfig().getInt("speed.lookahead", 3), 1, 8);
-        blockSpeeds.clear();
+        Map<Material, Double> blockSpeeds = new EnumMap<>(Material.class);
         var blocks = RailSwitches.on(getConfig(), RailSwitches.SPEED_BLOCKS) ? getConfig().getConfigurationSection("speed.blocks") : null;
         if (blocks != null) {
             for (String key : blocks.getKeys(false)) {
@@ -466,6 +509,7 @@ final class RailsPlugin implements Listener {
                 }
             }
         }
+        this.blockSpeeds = blockSpeeds;
         pushMobs = getConfig().getBoolean("collisions.push-mobs", true);
         mobDamage = Math.max(0, ConfigNumbers.read(getConfig(), "collisions.mob-damage", 4));
         pushSpeed = Math.max(0, ConfigNumbers.read(getConfig(), "collisions.min-speed", 0.25));
@@ -475,6 +519,11 @@ final class RailsPlugin implements Listener {
         returnOnBreak = getConfig().getBoolean("pickup.on-break", true);
         speedometer = getConfig().getBoolean("speedometer", true);
         arrivalTitle = getConfig().getBoolean("arrival.title", true);
+        waitForPlatform = getConfig().getBoolean("stations.wait-for-free-platform", true);
+        platformWaitMillis = Math.clamp(getConfig().getInt("stations.max-platform-wait-seconds", 60), 5, 600) * 1000L;
+        announceNextStop = getConfig().getBoolean("lines.announce-next-stop", true);
+        keepLineChunks = getConfig().getBoolean("lines.keep-chunks-loaded", true);
+        maxKeptCarts = Math.clamp(getConfig().getInt("lines.max-kept-carts", 16), 1, 128);
         arrivalClear = getConfig().getBoolean("arrival.clear-destination", true);
         cartBlocks.load(getConfig().getConfigurationSection("cart-blocks"), getLogger());
         if (trains != null) trains.load(getConfig().getConfigurationSection("trains"), cap);
@@ -521,16 +570,19 @@ final class RailsPlugin implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void startRide(VehicleEnterEvent event) {
+        if (rideStarts != null && event.getVehicle() instanceof Minecart && event.getEntered() instanceof Player player) rideStarts.put(player.getUniqueId(), System.currentTimeMillis());
         if (rides != null && event.getVehicle() instanceof Minecart && event.getEntered() instanceof Player player) rides.start(player.getUniqueId());
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void endRide(VehicleExitEvent event) {
+        if (rideStarts != null && event.getExited() instanceof Player player) rideStarts.remove(player.getUniqueId());
         if (rides != null && event.getExited() instanceof Player player) rides.end(player.getUniqueId());
     }
 
     @EventHandler
     public void endRideOnQuit(org.bukkit.event.player.PlayerQuitEvent event) {
+        if (rideStarts != null) rideStarts.remove(event.getPlayer().getUniqueId());
         if (rides != null) rides.end(event.getPlayer().getUniqueId());
     }
 
@@ -653,7 +705,7 @@ final class RailsPlugin implements Listener {
 
     /** The loaded world for the router; never loads chunks. */
     private record WorldGrid(World world) implements Router.Grid {
-        @Override public boolean loaded(int x, int z) { return world.isChunkLoaded(x >> 4, z >> 4); }
+        @Override public boolean loaded(int x, int z) { return RegionWork.mine(world, x >> 4, z >> 4) && world.isChunkLoaded(x >> 4, z >> 4); }
 
         @Override public Rail.Shape rail(int x, int y, int z) {
             if (y < world.getMinHeight() || y >= world.getMaxHeight()) return null;
@@ -1023,34 +1075,176 @@ final class RailsPlugin implements Listener {
         } catch (IllegalArgumentException | IndexOutOfBoundsException invalid) { data.remove(WAIT); }
     }
 
+    /**
+     * Every tick: each held cart counts down on its own thread (1.27.0, Folia); on Paper, Purpur and Spigot at once,
+     * one cart after the other as before.
+     */
     private void tickHolds() {
         if (holds.isEmpty()) return;
         long now = System.currentTimeMillis();
-        for (Iterator<Map.Entry<UUID, Hold>> it = holds.entrySet().iterator(); it.hasNext(); ) {
-            var entry = it.next();
-            Entity entity = getServer().getEntity(entry.getKey());
-            if (!(entity instanceof Minecart cart) || !cart.isValid()) { it.remove(); continue; }
-            Hold hold = entry.getValue();
-            if (signsOff && TrainLines.assigned(cart)) { cart.setVelocity(new Vector()); continue; }
-            if (now < hold.until()) {
-                cart.setVelocity(new Vector());
-                long left = (hold.until() - now + 999) / 1000;
-                if (now / 50 % 20 == 0)
-                    for (Entity rider : trainPassengers(cart))
-                        if (rider instanceof Player player) core.compat().platform().sendActionBar(player, left >= 180
-                                ? lang.component(player, "rail-time", "time", clockTime(hold.until()), "wait", waitText(player, left))
-                                : lang.component(player, "station-countdown", "seconds", Long.toString(left)));
-                continue;
-            }
-            it.remove();
-            cart.getPersistentDataContainer().remove(WAIT);
-            if (!Track.horizontal(hold.direction()) || (activeLines() != null && !activeLines().depart(cart))) continue;
-            if (hold.station() != null)
-                for (Minecart member : trainCars(cart)) chargeFares(member, hold.station());
-            launch(cart, hold.direction(), hold.speed());
-            for (Entity rider : trainPassengers(cart))
-                if (rider instanceof Player player && !quiet(player)) player.playSound(player.getLocation(), Sound.ENTITY_MINECART_RIDING, 0.4f, 1.4f);
+        for (UUID id : List.copyOf(holds.keySet())) {
+            Entity entity = getServer().getEntity(id);
+            if (!(entity instanceof Minecart cart) || !cart.isValid()) { holds.remove(id); forgetHeld(id); continue; }
+            work().cart(cart, new RegionWork.Key("hold", id), () -> tickHold(cart, now), () -> { holds.remove(id); forgetHeld(id); });
         }
+        if (platformWaits != null && !platformWaits.isEmpty()) platformWaits.keySet().retainAll(holds.keySet());
+        if (heldAt != null && !heldAt.isEmpty()) heldAt.keySet().retainAll(holds.keySet());
+    }
+
+    private void forgetHeld(UUID id) { if (heldAt != null) heldAt.remove(id); }
+
+    /** One tick of one held cart, on the cart's thread. */
+    private void tickHold(Minecart cart, long now) {
+        UUID id = cart.getUniqueId();
+        Hold hold = holds.get(id);
+        if (hold == null) return;
+        if (!cart.isValid()) { holds.remove(id); forgetHeld(id); return; }
+        if (heldAt != null) heldAt.put(id, standingAt(cart.getLocation()));
+        if (signsOff && TrainLines.assigned(cart)) { cart.setVelocity(new Vector()); return; }
+        if (now < hold.until()) {
+            cart.setVelocity(new Vector());
+            long left = (hold.until() - now + 999) / 1000;
+            if (now / 50 % 20 == 0)
+                for (Entity rider : trainPassengers(cart))
+                    if (rider instanceof Player player) core.compat().platform().sendActionBar(player, left >= 180
+                            ? lang.component(player, "rail-time", "time", clockTime(hold.until()), "wait", waitText(player, left))
+                            : lang.component(player, "station-countdown", "seconds", Long.toString(left)));
+            return;
+        }
+        if (hold.station() != null && platformTaken(cart, now)) { cart.setVelocity(new Vector()); return; }
+        holds.remove(id);
+        forgetHeld(id);
+        if (platformWaits != null) platformWaits.remove(id);
+        cart.getPersistentDataContainer().remove(WAIT);
+        if (!Track.horizontal(hold.direction()) || (activeLines() != null && !activeLines().depart(cart))) return;
+        if (hold.station() != null)
+            for (Minecart member : trainCars(cart)) chargeFares(member, hold.station());
+        launch(cart, hold.direction(), hold.speed());
+        announceNextStop(cart);
+        for (Entity rider : trainPassengers(cart))
+            if (rider instanceof Player player && !quiet(player)) player.playSound(player.getLocation(), Sound.ENTITY_MINECART_RIDING, 0.4f, 1.4f);
+    }
+
+    /**
+     * Free platforms (1.27.0): true while another cart still stands at the station this cart heads for next (its line's
+     * next stop or its destination). The riders see why in the action bar; after stations.max-platform-wait-seconds the
+     * cart leaves anyway.
+     */
+    private boolean platformTaken(Minecart cart, long now) {
+        if (!waitForPlatform || platformWaits == null || holds.size() < 2 || !flags.allowed(RAIL_SIGNS, cart.getLocation())) return false;
+        String dest = destination(cart);
+        if (dest == null) return false;
+        Location at = cart.getLocation();
+        Network directory = network(cart.getWorld());
+        Long pinned = selectedPlatform(cart, dest);
+        Network.Station target = pinned == null ? directory.nearest(dest, at.getBlockX(), at.getBlockZ()) : directory.stationAt(pinned);
+        if (target == null) return false;
+        long platform = Network.pack(target.x(), target.y(), target.z());
+        Map<UUID, Long> standing = new HashMap<>(), heading = new HashMap<>();
+        for (UUID id : holds.keySet()) {
+            Entity held = getServer().getEntity(id);
+            if (!(held instanceof Minecart) || !held.isValid()) continue;
+            if (RegionWork.mine(held)) { if (held.getWorld().equals(cart.getWorld())) standing.put(id, standingAt(held.getLocation())); }
+            else if (heldAt != null && heldAt.get(id) instanceof Long rail && cart.getWorld().equals(held.getWorld())) standing.put(id, rail); // Folia: another region
+        }
+        platformWaits.forEach((id, wait) -> heading.put(id, wait[0]));
+        long[] wait = platformWaits.get(cart.getUniqueId());
+        if (wait == null || wait[0] != platform) wait = new long[] {platform, now};
+        java.util.Set<UUID> train = new java.util.HashSet<>();
+        for (Minecart member : trainCars(cart)) train.add(member.getUniqueId());
+        if (!Platforms.mustWait(cart.getUniqueId(), platform, standing, heading, train, now - wait[1], platformWaitMillis)) return false;
+        platformWaits.put(cart.getUniqueId(), wait);
+        if (now / 50 % 20 == 0)
+            for (Entity rider : trainPassengers(cart))
+                if (rider instanceof Player player) {
+                    pauseSpeedometer(player);
+                    core.compat().platform().sendActionBar(player, lang.component(player, "platform-taken", "station", target.name()));
+                }
+        return true;
+    }
+
+    /** The rail a stopped cart stands on: stations centre carts on their rail, a cart is never a block above it. */
+    static long standingAt(Location at) {
+        return Network.pack(at.getBlockX(), (int) Math.floor(at.getY() + 0.01), at.getBlockZ());
+    }
+
+    /**
+     * 1.27.0: every second the chunks of the carts on scheduled lines get plugin chunk tickets, so a line runs on while
+     * nobody is near; with lines or keep-chunks-loaded switched off every ticket goes and nothing is loaded at the next start.
+     */
+    private void tickLineChunks() {
+        if (lineChunks == null) return;
+        TrainLines active = activeLines();
+        if (active == null || !keepLineChunks) {
+            if (lineChunks.held() > 0) lineChunks.release();
+            java.util.Set<LineChunks.Spot> none = lineChunks.clearSaved();
+            if (none != null) { byte[] bytes = LineChunks.encode(none); tasks.async(() -> lineChunks.write(bytes)); }
+            return;
+        }
+        List<Minecart> running = new ArrayList<>(active.candidates());
+        running.sort(java.util.Comparator.comparing(Minecart::getUniqueId));
+        // Each line cart reports where its train is on its own thread (Folia); the tickets move on the global thread
+        // once every report is in. On Paper, Purpur and Spigot all of it runs at once, in this tick.
+        java.util.concurrent.atomic.AtomicInteger open = new java.util.concurrent.atomic.AtomicInteger(running.size() + 1);
+        Runnable reported = () -> { if (open.decrementAndGet() == 0) work().global(() -> moveLineChunks(running)); };
+        for (Minecart cart : running) {
+            UUID id = cart.getUniqueId();
+            boolean handed = work().cart(cart, new RegionWork.Key("line", id), () -> {
+                try { reportLineCart(active, cart); } finally { reported.run(); }
+            }, () -> { lineReports.remove(id); reported.run(); });
+            if (!handed) reported.run(); // its last report is still on the way: the one before counts
+        }
+        reported.run();
+    }
+
+    /** Where a line cart's train was at its last report: the ids of its cars and their positions and headings. */
+    private record LineReport(List<UUID> cars, List<LineChunks.Car> positions) {}
+    private final Map<UUID, LineReport> lineReports = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** On the cart's thread: its train's cars as {@link LineChunks.Car}s, or nothing when it left its line. */
+    private void reportLineCart(TrainLines active, Minecart cart) {
+        if (!cart.isValid() || !active.bound(cart)) { lineReports.remove(cart.getUniqueId()); return; }
+        List<UUID> ids = new ArrayList<>();
+        List<LineChunks.Car> train = new ArrayList<>();
+        for (Minecart member : trainCars(cart)) {
+            ids.add(member.getUniqueId());
+            Location at = member.getLocation();
+            Vector velocity = member.getVelocity();
+            Hold hold = holds.get(member.getUniqueId());
+            if (velocity.lengthSquared() < 1.0E-4 && hold != null && hold.direction() != null) velocity = hold.direction().getDirection();
+            train.add(new LineChunks.Car(member.getWorld().getUID(), at.getX(), at.getZ(), velocity.getX(), velocity.getZ()));
+        }
+        lineReports.put(cart.getUniqueId(), new LineReport(ids, train));
+    }
+
+    /** On the global thread: the tickets follow the reported trains, served in the order of their carts' ids. */
+    private void moveLineChunks(List<Minecart> running) {
+        if (lineChunks == null) return;
+        List<List<LineChunks.Car>> carts = new ArrayList<>();
+        java.util.Set<UUID> seen = new java.util.HashSet<>(), listed = new java.util.HashSet<>();
+        for (Minecart cart : running) {
+            UUID id = cart.getUniqueId();
+            listed.add(id);
+            LineReport report = lineReports.get(id);
+            if (report == null || !seen.add(id)) continue;
+            seen.addAll(report.cars());
+            carts.add(report.positions());
+        }
+        lineReports.keySet().retainAll(listed);
+        java.util.Set<LineChunks.Spot> save = lineChunks.update(LineChunks.wanted(carts, maxKeptCarts), System.currentTimeMillis());
+        if (save != null) { byte[] bytes = LineChunks.encode(save); tasks.async(() -> lineChunks.write(bytes)); }
+    }
+
+    /** 1.27.0: riders of a cart on a scheduled line see its next stop in the action bar when it leaves a station. */
+    private void announceNextStop(Minecart cart) {
+        if (!announceNextStop || !scheduledTrain(cart)) return;
+        String next = destination(cart);
+        if (next == null || next.isBlank()) return;
+        for (Entity rider : trainPassengers(cart))
+            if (rider instanceof Player player) {
+                pauseSpeedometer(player);
+                core.compat().platform().sendActionBar(player, lang.component(player, "next-stop", "station", next));
+            }
     }
 
     private void pauseSpeedometer(Player player) {
@@ -1079,12 +1273,18 @@ final class RailsPlugin implements Listener {
 
     private void tickSpeedometer() {
         if (!speedometer) return;
-        for (Player player : getServer().getOnlinePlayers()) {
-            if (!(player.getVehicle() instanceof Minecart cart) || holds.containsKey(cart.getUniqueId())) continue;
+        for (Player player : getServer().getOnlinePlayers())
+            work().cart(player, new RegionWork.Key("speedometer", player.getUniqueId()), () -> showSpeed(player), null);
+    }
+
+    /** The speedometer of one rider, on his thread. */
+    private void showSpeed(Player player) {
+        {
+            if (!(player.getVehicle() instanceof Minecart cart) || holds.containsKey(cart.getUniqueId())) return;
             if (player.getPersistentDataContainer().has(HIDE_SPEED, PersistentDataType.BYTE)
-                    || noticeUntil.getOrDefault(player.getUniqueId(), 0L) > System.currentTimeMillis()) continue;
+                    || noticeUntil.getOrDefault(player.getUniqueId(), 0L) > System.currentTimeMillis()) return;
             double speed = cart.getVelocity().length();
-            if (speed < 0.02) continue;
+            if (speed < 0.02) return;
             String dest = destination(cart), kmh = Integer.toString(Track.kmh(speed)), max = Integer.toString(Track.kmh(cart.getMaxSpeed()));
             Location at = cart.getLocation();
             Network.Station target = null;
@@ -1232,7 +1432,8 @@ final class RailsPlugin implements Listener {
             default -> "";
         };
         lang.send(player, "sign-created", "action", sign.kind().name().toLowerCase(Locale.ROOT) + detail);
-        getServer().getScheduler().runTask(owner, () -> signCache.remove(SignKey.of(core.compat().platform(), event.getBlock())));
+        Block changed = event.getBlock();
+        tasks.region(changed.getLocation(), () -> signCache.remove(SignKey.of(core.compat().platform(), changed)));
     }
 
     /**
@@ -1259,7 +1460,7 @@ final class RailsPlugin implements Listener {
             routes.clear();
         }
         Block rail = railForSign(block);
-        if (rail != null) getServer().getScheduler().runTask(owner, () -> {
+        if (rail != null) tasks.region(block.getLocation(), () -> {
             signCache.remove(SignKey.of(core.compat().platform(), block));
             if (!loaded(rail)) return;
             Network directory = network(rail.getWorld());
@@ -1314,13 +1515,19 @@ final class RailsPlugin implements Listener {
                 try { network.write(core.data().files(), file, revision, bytes); }
                 catch (IOException failed) { getLogger().warning("Could not save " + file.getFileName() + ": " + failed.getMessage()); }
             };
-            if (async) getServer().getScheduler().runTaskAsynchronously(owner, write); else write.run();
+            if (async) runAsync(write); else write.run();
         }
     }
 
-    /** Loaded station signs must still match; removed stations are forgotten and renamed ones refreshed. */
+    /** File work off the server threads. */
+    void runAsync(Runnable write) { tasks.async(write); }
+
+    /**
+     * Loaded station signs must still match; removed stations are forgotten and renamed ones refreshed. A station in
+     * another region (Folia) counts like an unloaded one: the map is trusted.
+     */
     boolean stationStillThere(World world, Network.Station station) {
-        if (!world.isChunkLoaded(station.x() >> 4, station.z() >> 4)) return true;
+        if (!RegionWork.mine(world, station.x() >> 4, station.z() >> 4) || !world.isChunkLoaded(station.x() >> 4, station.z() >> 4)) return true;
         for (RailSign sign : signs(world.getBlockAt(station.x(), station.y(), station.z()), false))
             if (sign.kind() == RailSign.Kind.STATION) {
                 if (!sign.text().equals(station.name())) {
@@ -1406,10 +1613,10 @@ final class RailsPlugin implements Listener {
         if (!returnOnExit || !(event.getVehicle() instanceof RideableMinecart cart) || !(event.getExited() instanceof Player player)) return;
         if (!survival(player) || !player.hasPermission("vystormrails.use") || !ownedBy(cart, player) || trains.coupled(cart.getUniqueId())) return;
         if (player.getPersistentDataContainer().has(PARK, PersistentDataType.BYTE) || scheduled(cart) || !flags.allowed(CART_RETURN, player, cart.getLocation())) return;
-        getServer().getScheduler().runTask(owner, () -> {
+        tasks.entity(cart, () -> {
             if (cart.isValid() && !scheduled(cart) && !trains.coupled(cart.getUniqueId()) && cart.getPassengers().isEmpty() && player.isOnline()) {
                 holds.remove(cart.getUniqueId());
-                returnCart(cart, player.getUniqueId(), player);
+                returnCart(cart, player.getUniqueId(), RegionWork.mine(player) ? player : null); // Folia: walked into another region: claim later
             }
         });
     }
@@ -1458,7 +1665,8 @@ final class RailsPlugin implements Listener {
         String owner = cart.getPersistentDataContainer().get(ownerKey, PersistentDataType.STRING);
         if (owner != null) try {
             UUID id = UUID.fromString(owner);
-            returnCart(cart, id, getServer().getPlayer(id));
+            Player ownerOnline = getServer().getPlayer(id);
+            returnCart(cart, id, ownerOnline != null && RegionWork.mine(ownerOnline) ? ownerOnline : null); // Folia: elsewhere: claim later
             return;
         } catch (IllegalArgumentException invalidOwner) { getLogger().warning("Unrecognized cart owner: " + owner); }
         Location at = cart.getLocation();
@@ -1602,7 +1810,7 @@ final class RailsPlugin implements Listener {
         String dest = ownDestination(cart);
         if (dest == null && trains.coupled(cart.getUniqueId()))
             for (UUID id : trains.train(cart.getUniqueId()))
-                if (!id.equals(cart.getUniqueId()) && getServer().getEntity(id) instanceof Minecart other && (dest = ownDestination(other)) != null) break;
+                if (!id.equals(cart.getUniqueId()) && getServer().getEntity(id) instanceof Minecart other && RegionWork.mine(other) && (dest = ownDestination(other)) != null) break;
         return dest;
     }
 
@@ -1616,7 +1824,7 @@ final class RailsPlugin implements Listener {
         List<Minecart> cars = new ArrayList<>();
         for (UUID id : trains.train(cart.getUniqueId())) {
             if (id.equals(cart.getUniqueId())) cars.add(cart);
-            else if (getServer().getEntity(id) instanceof Minecart member) cars.add(member);
+            else if (getServer().getEntity(id) instanceof Minecart member && RegionWork.mine(member)) cars.add(member);
         }
         return cars;
     }

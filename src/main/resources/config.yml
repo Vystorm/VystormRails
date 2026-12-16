@@ -20,6 +20,11 @@ map:
 # Station directory: /rails stations [SEARCH].
 stations:
   enabled: true
+  # Free platforms (1.27.0): when its stop is over, a cart waits while another cart still stands at the station it
+  # heads for next (its line's next stop or its destination). The riders see "platform taken" in the action bar.
+  wait-for-free-platform: true
+  # After this many seconds (5–600) the cart leaves anyway, so a cart parked at a station never blocks a line.
+  max-platform-wait-seconds: 60
 
 # Scheduled lines and station timetables: /rails line ..., /rails departures. false: carts on a line ride like any
 # other cart; lines.yml is kept.
@@ -27,6 +32,13 @@ lines:
   enabled: true
   # Allow a late cart to leave up to this many seconds after its slot (0–60).
   late-grace-seconds: 0
+  # 1.27.0: riders see "Next stop: NAME" in the action bar when a cart on a line leaves a station.
+  announce-next-stop: true
+  # 1.27.0: carts on a line keep running when no player is near: the chunk of each line cart and the one it heads
+  # into stay loaded, also after a restart (kept-chunks.yml). false: line carts stop where no player is, as before.
+  keep-chunks-loaded: true
+  # At most this many line carts or trains (1–128) keep chunks loaded.
+  max-kept-carts: 16
 
 # Cart tools: /rails info and /rails blocks.
 info:

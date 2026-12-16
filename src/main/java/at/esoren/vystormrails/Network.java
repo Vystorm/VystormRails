@@ -30,27 +30,29 @@ final class Network {
     private final Map<Long, Station> stations = new HashMap<>();
     private long revision;
     private volatile long savedRevision;
+    /** Serializes file writes without holding the map's lock while the disk works. */
+    private final Object writeLock = new Object();
 
-    boolean add(int x, int z) {
+    synchronized boolean add(int x, int z) {
         if (!rails.add(column(x, z))) return false;
         tiles.merge(column(Math.floorDiv(x, TILE), Math.floorDiv(z, TILE)), 1, Integer::sum);
         revision++;
         return true;
     }
 
-    boolean remove(int x, int z) {
+    synchronized boolean remove(int x, int z) {
         if (!rails.remove(column(x, z))) return false;
         tiles.computeIfPresent(column(Math.floorDiv(x, TILE), Math.floorDiv(z, TILE)), (key, count) -> count > 1 ? count - 1 : null);
         revision++;
         return true;
     }
 
-    boolean has(int x, int z) { return rails.contains(column(x, z)); }
+    synchronized boolean has(int x, int z) { return rails.contains(column(x, z)); }
 
-    int size() { return rails.size(); }
+    synchronized int size() { return rails.size(); }
 
     /** Any rail in the square from (x, z) with this edge length; tile-aligned squares use the coarse index. */
-    boolean any(int x, int z, int size) {
+    synchronized boolean any(int x, int z, int size) {
         if (size >= TILE && Math.floorMod(x, TILE) == 0 && Math.floorMod(z, TILE) == 0 && size % TILE == 0) {
             for (int tx = x / TILE, ex = tx + size / TILE; tx < ex; tx++)
                 for (int tz = Math.floorDiv(z, TILE), ez = tz + size / TILE; tz < ez; tz++)
@@ -63,22 +65,23 @@ final class Network {
         return false;
     }
 
-    void station(Station station) {
+    synchronized void station(Station station) {
         if (!station.equals(stations.put(station.key(), station))) revision++;
     }
 
-    boolean removeStation(int x, int y, int z) {
+    synchronized boolean removeStation(int x, int y, int z) {
         boolean removed = stations.remove(pack(x, y, z)) != null;
         if (removed) revision++;
         return removed;
     }
 
-    Station stationAt(long key) { return stations.get(key); }
+    synchronized Station stationAt(long key) { return stations.get(key); }
 
-    Collection<Station> stations() { return stations.values(); }
+    /** A copy: the map is written from several region threads on Folia (1.27.0). */
+    synchronized Collection<Station> stations() { return List.copyOf(stations.values()); }
 
     /** The named station closest to (x, z), or null when there is none. */
-    Station nearest(int x, int z) {
+    synchronized Station nearest(int x, int z) {
         Station best = null;
         long bestDistance = Long.MAX_VALUE;
         for (Station station : stations.values()) {
@@ -90,7 +93,7 @@ final class Network {
     }
 
     /** The station with this name (ignoring case) closest to (x, z), or null when the network has none of that name. */
-    Station nearest(String name, int x, int z) {
+    synchronized Station nearest(String name, int x, int z) {
         if (name == null || name.isBlank()) return null;
         Station best = null;
         long bestDistance = Long.MAX_VALUE;
@@ -109,7 +112,7 @@ final class Network {
     }
 
     /** Named stations matching a substring, nearest first; ties have a stable name/coordinate order. */
-    List<Station> search(String query, int x, int z) {
+    synchronized List<Station> search(String query, int x, int z) {
         String needle = query == null ? "" : query.strip().toLowerCase(java.util.Locale.ROOT);
         return stations.values().stream()
                 .filter(station -> !station.name().isBlank() && station.name().toLowerCase(java.util.Locale.ROOT).contains(needle))
@@ -122,26 +125,28 @@ final class Network {
     }
 
     /** Stations in the square from (x, z) with this edge length. */
-    List<Station> stations(int x, int z, int size) {
+    synchronized List<Station> stations(int x, int z, int size) {
         List<Station> found = new ArrayList<>(1);
         for (Station station : stations.values())
             if (station.x() >= x && station.x() < x + size && station.z() >= z && station.z() < z + size) found.add(station);
         return found;
     }
 
-    boolean dirty() { return revision != savedRevision; }
+    synchronized boolean dirty() { return revision != savedRevision; }
 
-    long revision() { return revision; }
+    synchronized long revision() { return revision; }
 
     /** Serialize writes per world, acknowledge only successful snapshots and discard late older writes. */
-    synchronized void write(Vystorm.vystorm_core._coreMethods.dataStorage.AtomicFilesInterface files, java.nio.file.Path file, long version, byte[] bytes) throws IOException {
-        if (version <= savedRevision) return;
-        java.nio.file.Files.createDirectories(file.getParent());
-        files.write(file, bytes);
-        savedRevision = version;
+    void write(Vystorm.vystorm_core._coreMethods.dataStorage.AtomicFilesInterface files, java.nio.file.Path file, long version, byte[] bytes) throws IOException {
+        synchronized (writeLock) {
+            if (version <= savedRevision) return;
+            java.nio.file.Files.createDirectories(file.getParent());
+            files.write(file, bytes);
+            savedRevision = version;
+        }
     }
 
-    byte[] save() {
+    synchronized byte[] save() {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream(16 + rails.size() * 8);
         try (DataOutputStream out = new DataOutputStream(bytes)) {
             out.writeInt(MAGIC);
@@ -161,7 +166,9 @@ final class Network {
     }
 
     void mergeSurvey(Network survey) {
-        for (long column : survey.rails) add((int) (column >> 32), (int) column);
+        List<Long> columns;
+        synchronized (survey) { columns = List.copyOf(survey.rails); }
+        for (long column : columns) add((int) (column >> 32), (int) column);
         for (Station station : survey.stations()) station(station);
     }
 

@@ -11,7 +11,8 @@ import java.util.UUID;
 
 /**
  * Which carts are coupled into trains. Every cart has at most two neighbours and a link never closes a loop, so a train
- * is always a line of carts from one end to the other. Pure bookkeeping, no Bukkit.
+ * is always a line of carts from one end to the other. Pure bookkeeping, no Bukkit; safe from several region threads
+ * (Folia, 1.27.0).
  */
 final class Couplings {
     /** Why two carts cannot be coupled. */
@@ -20,7 +21,7 @@ final class Couplings {
     private final Map<UUID, List<UUID>> links = new HashMap<>();
 
     /** Null when a and b may be coupled into a train of at most {@code maxLength} carts. */
-    Refusal check(UUID a, UUID b, int maxLength) {
+    synchronized Refusal check(UUID a, UUID b, int maxLength) {
         if (a.equals(b)) return Refusal.SAME;
         if (neighbours(a).contains(b)) return Refusal.ALREADY;
         if (neighbours(a).size() >= 2 || neighbours(b).size() >= 2) return Refusal.FULL;
@@ -31,20 +32,20 @@ final class Couplings {
     }
 
     /** Links a and b (no checks; use {@link #check} first). */
-    void link(UUID a, UUID b) {
+    synchronized void link(UUID a, UUID b) {
         if (a.equals(b)) return;
         List<UUID> first = links.computeIfAbsent(a, id -> new ArrayList<>(2)), second = links.computeIfAbsent(b, id -> new ArrayList<>(2));
         if (!first.contains(b)) first.add(b);
         if (!second.contains(a)) second.add(a);
     }
 
-    boolean unlink(UUID a, UUID b) {
+    synchronized boolean unlink(UUID a, UUID b) {
         boolean removed = remove(a, b);
         remove(b, a);
         return removed;
     }
 
-    private boolean remove(UUID from, UUID other) {
+    private synchronized boolean remove(UUID from, UUID other) {
         List<UUID> list = links.get(from);
         if (list == null || !list.remove(other)) return false;
         if (list.isEmpty()) links.remove(from);
@@ -52,20 +53,20 @@ final class Couplings {
     }
 
     /** Uncouples the cart from both neighbours; returns them. */
-    List<UUID> unlinkAll(UUID cart) {
+    synchronized List<UUID> unlinkAll(UUID cart) {
         List<UUID> partners = new ArrayList<>(neighbours(cart));
         for (UUID partner : partners) unlink(cart, partner);
         return partners;
     }
 
-    List<UUID> neighbours(UUID cart) { return links.getOrDefault(cart, List.of()); }
+    synchronized List<UUID> neighbours(UUID cart) { return List.copyOf(links.getOrDefault(cart, List.of())); }
 
-    boolean coupled(UUID cart) { return links.containsKey(cart); }
+    synchronized boolean coupled(UUID cart) { return links.containsKey(cart); }
 
-    int carts() { return links.size(); }
+    synchronized int carts() { return links.size(); }
 
     /** The whole train of this cart in order from one end to the other; just the cart when it is not coupled. */
-    List<UUID> train(UUID cart) {
+    synchronized List<UUID> train(UUID cart) {
         UUID end = cart, previous = null;
         Set<UUID> seen = new HashSet<>();
         while (seen.add(end)) {
@@ -90,7 +91,7 @@ final class Couplings {
     }
 
     /** Every train with at least two carts, each once. */
-    List<List<UUID>> trains() {
+    synchronized List<List<UUID>> trains() {
         List<List<UUID>> trains = new ArrayList<>();
         Set<UUID> done = new HashSet<>();
         for (UUID cart : links.keySet()) {
@@ -102,7 +103,7 @@ final class Couplings {
         return trains;
     }
 
-    boolean sameTrain(UUID a, UUID b) { return coupled(a) && coupled(b) && train(a).contains(b); }
+    synchronized boolean sameTrain(UUID a, UUID b) { return coupled(a) && coupled(b) && train(a).contains(b); }
 
 
     // ---- self-healing: partners that were removed while the other cart was not loaded --------------------------------
@@ -116,20 +117,20 @@ final class Couplings {
      * A cart was destroyed or removed for good: uncouples it and remembers it, so a partner whose chunk was not loaded
      * drops the link when it loads. Returns the partners it was uncoupled from.
      */
-    List<UUID> removed(UUID cart) {
+    synchronized List<UUID> removed(UUID cart) {
         missing.remove(cart);
         gone.add(cart);
         if (gone.size() > GONE_REMEMBERED) { var oldest = gone.iterator(); oldest.next(); oldest.remove(); }
         return unlinkAll(cart);
     }
 
-    boolean gone(UUID cart) { return gone.contains(cart); }
+    synchronized boolean gone(UUID cart) { return gone.contains(cart); }
 
     /**
      * Links stored on a cart that just loaded. Partners known to be gone, and partners that cannot take another link,
      * are left out. Returns true when the stored form no longer matches and should be written again.
      */
-    boolean restore(UUID cart, List<UUID> stored) {
+    synchronized boolean restore(UUID cart, List<UUID> stored) {
         boolean stale = false;
         for (UUID partner : stored) {
             if (partner.equals(cart) || gone.contains(partner)) { stale = true; continue; }
@@ -145,7 +146,7 @@ final class Couplings {
      * entities. Once it was missing for {@code grace} checkable ticks in a row it is gone: it is uncoupled and the
      * partners it was uncoupled from are returned (empty while waiting). A tick that is not checkable starts over.
      */
-    List<UUID> missing(UUID cart, boolean checkable, int grace) {
+    synchronized List<UUID> missing(UUID cart, boolean checkable, int grace) {
         if (!checkable) { missing.remove(cart); return List.of(); }
         if (missing.merge(cart, 1, Integer::sum) < grace) return List.of();
         missing.remove(cart);
@@ -153,7 +154,7 @@ final class Couplings {
     }
 
     /** The cart was found this tick. */
-    void present(UUID cart) { missing.remove(cart); }
+    synchronized void present(UUID cart) { missing.remove(cart); }
 
     /** Tells whether a chunk is loaded with its entities. */
     interface ChunkCheck { boolean loaded(int chunkX, int chunkZ); }
@@ -167,7 +168,7 @@ final class Couplings {
         return true;
     }
 
-    void clear() { links.clear(); missing.clear(); gone.clear(); }
+    synchronized void clear() { links.clear(); missing.clear(); gone.clear(); }
 
     /** Stored form on the cart: the neighbours' UUIDs separated by commas. */
     static String format(List<UUID> neighbours) {

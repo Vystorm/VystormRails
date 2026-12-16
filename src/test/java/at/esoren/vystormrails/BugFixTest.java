@@ -13,7 +13,6 @@ import org.bukkit.block.Block;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Minecart;
 import org.bukkit.plugin.Plugin;
-import org.bukkit.scheduler.BukkitScheduler;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -44,12 +43,8 @@ class BugFixTest {
         RailsPlugin plugin = TestCore.attach(mock(RailsPlugin.class, CALLS_REAL_METHODS));
         doReturn(folder.toFile()).when(plugin).getDataFolder();
         doReturn(Logger.getAnonymousLogger()).when(plugin).getLogger();
-        Server server = mock(Server.class);
-        BukkitScheduler scheduler = mock(BukkitScheduler.class);
-        doReturn(server).when(plugin).getServer();
-        when(server.getScheduler()).thenReturn(scheduler);
-        doAnswer(invocation -> { writes.add(invocation.getArgument(1)); return null; })
-                .when(scheduler).runTaskAsynchronously(eq(plugin.owner), any(Runnable.class));
+        // 1.27.0: async saves go through the plugin's task group (Core, Folia-safe); the queued writes are collected here
+        doAnswer(invocation -> { writes.add(invocation.getArgument(0)); return null; }).when(plugin).runAsync(any(Runnable.class));
         field(plugin, "networks", new HashMap<>(Map.of(world, network)));
         field(plugin, "brokenNetworks", new HashSet<UUID>());
         return plugin;

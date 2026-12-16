@@ -90,16 +90,16 @@ final class RideCounts {
     String problem() { return problem; }
 
     /** A new ride starts (the player got into a cart). */
-    void start(UUID player) { if (player != null) rides.put(player, 0.0); }
+    synchronized void start(UUID player) { if (player != null) rides.put(player, 0.0); }
 
     /** The ride ends (the player left the cart or the server). */
-    void end(UUID player) { if (player != null) rides.remove(player); }
+    synchronized void end(UUID player) { if (player != null) rides.remove(player); }
 
     /**
      * The player's cart moved {@code blocks} blocks. Steps longer than {@link #MAX_STEP} and anything that is not a
      * finite positive number are ignored. True when this step completed a ride.
      */
-    boolean moved(UUID player, String name, double blocks) {
+    synchronized boolean moved(UUID player, String name, double blocks) {
         if (player == null || problem != null || !Double.isFinite(blocks) || blocks <= 0 || blocks > MAX_STEP) return false;
         Rider rider = riders.computeIfAbsent(player, id -> new Rider(name));
         if (name != null && !name.isBlank()) rider.name = name;
@@ -116,12 +116,12 @@ final class RideCounts {
         return counted;
     }
 
-    double distance(UUID player) {
+    synchronized double distance(UUID player) {
         Rider rider = riders.get(player);
         return rider == null ? 0 : rider.distance;
     }
 
-    long trips(UUID player) {
+    synchronized long trips(UUID player) {
         Rider rider = riders.get(player);
         return rider == null ? 0 : rider.trips;
     }
@@ -132,7 +132,7 @@ final class RideCounts {
     /** Players by rides, most first; players without a ride yet are left out. */
     List<Map.Entry<UUID, Rider>> topTrips(int n) { return top(n, r -> r.trips); }
 
-    private List<Map.Entry<UUID, Rider>> top(int n, ToDoubleFunction<Rider> value) {
+    private synchronized List<Map.Entry<UUID, Rider>> top(int n, ToDoubleFunction<Rider> value) {
         List<Map.Entry<UUID, Rider>> rows = new ArrayList<>();
         for (Map.Entry<UUID, Rider> e : riders.entrySet()) if (value.applyAsDouble(e.getValue()) > 0) rows.add(e);
         rows.sort(Comparator.comparingDouble((Map.Entry<UUID, Rider> e) -> value.applyAsDouble(e.getValue())).reversed());
@@ -140,7 +140,7 @@ final class RideCounts {
     }
 
     /** The changes to write, or null when nothing changed since the last call (server thread). */
-    Snapshot takeChanges() {
+    synchronized Snapshot takeChanges() {
         if (!dirty || problem != null) return null;
         dirty = false;
         YamlConfiguration yaml = new YamlConfiguration();
@@ -158,7 +158,14 @@ final class RideCounts {
     }
 
     /** Writes a snapshot atomically; an older snapshot than one already written is skipped (any thread). */
-    synchronized void write(Snapshot snapshot) throws IOException {
+    void write(Snapshot snapshot) throws IOException {
+        synchronized (writeLock) { writeLocked(snapshot); }
+    }
+
+    /** File writes keep their own lock (1.27.0): a region thread counting a ride never waits for the disk. */
+    private final Object writeLock = new Object();
+
+    private void writeLocked(Snapshot snapshot) throws IOException {
         if (snapshot == null || snapshot.version() < written) return;
         Files.createDirectories(file.getParent());
         files.write(file, snapshot.bytes());
@@ -166,5 +173,5 @@ final class RideCounts {
     }
 
     /** After a failed write: the changes are written again next time (server thread). */
-    void failed() { dirty = true; }
+    synchronized void failed() { dirty = true; }
 }

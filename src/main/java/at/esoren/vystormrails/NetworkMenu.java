@@ -195,11 +195,11 @@ final class NetworkMenu implements InventoryHolder {
                 case 45 -> () -> StationPicker.directory(plugin, player, plugin.stationNames(player), back);
                 case 47 -> () -> plugin.openFavorites(player);
                 case 49 -> () -> plugin.lineMenu(player);
-                case 51 -> () -> player.performCommand("vmenu");
+                case 51 -> () -> plugin.playerCommand(player, "vmenu");
                 default -> menu.groups.containsKey(slot) ? () -> StationPicker.directory(plugin, player, menu.groups.get(slot), back) : null;
             };
             if (navigate != null) {
-                plugin.getServer().getScheduler().runTask(plugin.owner, () -> {
+                plugin.nextTick(player, () -> {
                     if (menu.inventory.getViewers().contains(player) && player.hasPermission("vystormrails.use") && menu.world.equals(player.getWorld().getUID())) navigate.run();
                 });
                 return;
@@ -222,7 +222,7 @@ final class NetworkMenu implements InventoryHolder {
                     if (current == null || (!current.equals(station) && !plugin.stationStillThere(player.getWorld(), station))) return;
                     if (event.isRightClick()) {
                         // 1.23.0: departures and day ticket of this station
-                        plugin.getServer().getScheduler().runTask(plugin.owner, () -> { if (menu.inventory.getViewers().contains(player) && player.hasPermission("vystormrails.use") && menu.world.equals(player.getWorld().getUID())) StationMenu.open(plugin, player, current.name(), back); });
+                        plugin.nextTick(player, () -> { if (menu.inventory.getViewers().contains(player) && player.hasPermission("vystormrails.use") && menu.world.equals(player.getWorld().getUID())) StationMenu.open(plugin, player, current.name(), back); });
                         return;
                     }
                     plugin.setDestination(player, station.name());

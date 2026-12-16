@@ -21,7 +21,7 @@ final class RouteCache {
     RouteCache(int max) { this.max = max; }
 
     /** The cached exit (empty = no way) or null when nothing valid is cached for this revision of the world's network. */
-    Optional<BlockFace> get(UUID world, long revision, String key) {
+    synchronized Optional<BlockFace> get(UUID world, long revision, String key) {
         Entry entry = routes.get(world + ":" + key);
         return entry == null || entry.revision() != revision ? null : entry.exit();
     }
@@ -30,17 +30,17 @@ final class RouteCache {
         put(world, revision, key, exit, null);
     }
 
-    String notice(UUID world, String key) {
+    synchronized String notice(UUID world, String key) {
         Entry entry = routes.get(world + ":" + key);
         return entry == null ? null : entry.notice();
     }
 
-    void put(UUID world, long revision, String key, BlockFace exit, String notice) {
+    synchronized void put(UUID world, long revision, String key, BlockFace exit, String notice) {
         if (routes.size() >= max) routes.clear();
         routes.put(world + ":" + key, new Entry(revision, Optional.ofNullable(exit), notice));
     }
 
-    void clear() { routes.clear(); }
+    synchronized void clear() { routes.clear(); }
 
-    int size() { return routes.size(); }
+    synchronized int size() { return routes.size(); }
 }

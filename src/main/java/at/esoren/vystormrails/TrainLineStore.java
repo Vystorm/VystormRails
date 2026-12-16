@@ -10,7 +10,8 @@ import org.bukkit.configuration.file.YamlConfiguration;
 /** Write-before-publish definitions; corrupt files disable this feature without replacing their contents. */
 final class TrainLineStore {
     private final Path file;
-    private Map<String, TrainLine> lines = new LinkedHashMap<>();
+    /** Replaced as a whole on every change, read by many region threads (Folia, 1.27.0). */
+    private volatile Map<String, TrainLine> lines = new LinkedHashMap<>();
     private final Vystorm.vystorm_core._coreMethods.dataStorage.AtomicFilesInterface files;
     /** @param files Core's file part, {@code api.data().files()} */
     TrainLineStore(Path file, Vystorm.vystorm_core._coreMethods.dataStorage.AtomicFilesInterface files) throws Exception {
@@ -36,13 +37,13 @@ final class TrainLineStore {
     static String key(UUID world, String id) { return world + "/" + id; }
     TrainLine get(UUID world, String id) { return lines.get(key(world, id)); }
     List<TrainLine> all(UUID world) { return lines.values().stream().filter(line -> line.world().equals(world)).toList(); }
-    void put(TrainLine line) throws IOException {
+    synchronized void put(TrainLine line) throws IOException {
         Map<String, TrainLine> next = new LinkedHashMap<>(lines); next.put(key(line.world(), line.id()), line);
         if (next.size() > 128 || next.values().stream().filter(value -> value.owner().equals(line.owner())).count() > 16)
             throw new IllegalArgumentException("limit");
         save(next);
     }
-    void remove(TrainLine line) throws IOException {
+    synchronized void remove(TrainLine line) throws IOException {
         Map<String, TrainLine> next = new LinkedHashMap<>(lines); next.remove(key(line.world(), line.id())); save(next);
     }
     private void save(Map<String, TrainLine> next) throws IOException {

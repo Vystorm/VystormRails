@@ -1,3 +1,12 @@
+## 1.27.0 — 2026-12-16
+
+- Runs on Folia. Station stops, trains, cart blocks, the speedometer, timetables and the map survey each work on the thread of the cart, player or chunk concerned. Paper, Purpur and Spigot work as before. On Folia, auto-routing, signals and the free-platform check look only as far as the region the cart is in, like at the edge of loaded track.
+- Requires Vystorm Core 0.88.0 or newer.
+- Free platforms (`stations.wait-for-free-platform`, on): a cart whose stop is over waits while another cart still stands at the station it heads for ("Waiting: platform X is taken" in the action bar). Two carts that wait for each other never block: one of them goes first, and no cart waits longer than `stations.max-platform-wait-seconds` (60).
+- Next stop (`lines.announce-next-stop`, on): riders of a line cart see "Next stop: X" in the action bar when it leaves a station.
+- Line carts keep their chunks loaded (`lines.keep-chunks-loaded`, on): the chunk of each line cart and the chunk ahead of it stay loaded, also after a restart, so trains do not stop at the edge of loaded land. At most `lines.max-kept-carts` (16) carts at once.
+- New placeholders `trip_time` and `trip_seconds` (for example `%vystorm_rails_trip_time%`): how long the player has been riding his current cart.
+
 ## 1.26.2 — 2026-12-12
 
 - Minecraft 1.20.6 only: the rail menus (network map, stations, favorites) work again. Their buttons did nothing, and players could take the menu items, for example the nether star, into their own inventory. If your server runs 1.20.6, check for nether stars that came from this menu.

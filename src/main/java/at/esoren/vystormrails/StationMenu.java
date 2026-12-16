@@ -145,7 +145,7 @@ final class StationMenu implements InventoryHolder {
             if (!player.hasPermission("vystormrails.use") || !menu.world.equals(player.getWorld().getUID())) return;
             int slot = event.getSlot();
             // opening another menu or paying never from inside the click event
-            plugin.getServer().getScheduler().runTask(plugin.owner, () -> {
+            plugin.nextTick(player, () -> {
                 if (player.isOnline() && player.hasPermission("vystormrails.use") && menu.world.equals(player.getWorld().getUID())
                         && menu.inventory.getViewers().contains(player) && menu.inventory.getItem(slot) != null) menu.click(player, slot);
             });

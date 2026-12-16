@@ -84,7 +84,7 @@ final class FavoritesMenu implements InventoryHolder {
         if (slot == 47 || (slot == 22 && names.isEmpty())) {
             StationPicker.directory(plugin, player, plugin.stationNames(player), () -> plugin.openFavorites(player)); return;
         }
-        if (slot == 49) { player.performCommand("vmenu"); return; }
+        if (slot == 49) { plugin.playerCommand(player, "vmenu"); return; }
         if (slot == 52 || slot == 53) { page += slot == 52 ? -1 : 1; render(player); return; }
         if (slot < 0 || slot >= 45 || page * 45 + slot >= names.size()) return;
         String name = names.get(page * 45 + slot);
@@ -121,7 +121,7 @@ final class FavoritesMenu implements InventoryHolder {
             if (event.getClick() != ClickType.LEFT && event.getClick() != ClickType.RIGHT) return;
             int slot = event.getSlot();
             boolean right = event.getClick() == ClickType.RIGHT;
-            menu.plugin.getServer().getScheduler().runTask(menu.plugin.owner, () -> {
+            menu.plugin.nextTick(player, () -> {
                 if (menu.inventory.getViewers().contains(player) && menu.inventory.getItem(slot) != null)
                     menu.select(player, slot, right);
             });
