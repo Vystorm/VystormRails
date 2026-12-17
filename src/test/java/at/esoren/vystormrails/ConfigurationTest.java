@@ -1,5 +1,9 @@
 package at.esoren.vystormrails;
 
+import at.esoren.vystormrails.blocks.CartBlocks;
+import at.esoren.vystormrails.command.RailsCommand;
+import at.esoren.vystormrails.track.RouteCache;
+import at.esoren.vystormrails.trains.Trains;
 import static at.esoren.vystormrails.BugFixTest.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -33,7 +37,7 @@ class ConfigurationTest {
             assertEquals(.25, (double) field(plugin, "pushSpeed"));
             assertTrue(((Map<?, ?>) field(plugin, "blockSpeeds")).isEmpty());
             var sender = mock(org.bukkit.command.CommandSender.class);
-            call(plugin, "blocks", new Class<?>[]{org.bukkit.command.CommandSender.class}, sender);
+            call(new RailsCommand(plugin), "blocks", new Class<?>[]{org.bukkit.command.CommandSender.class}, sender);
             verify(lang, never()).send(eq(sender), eq("blocks-speed"), eq("block"), any(), eq("kmh"), any());
         }
     }

@@ -9,7 +9,8 @@ import Vystorm.vystorm_core.API;
 import Vystorm.vystorm_core.lang.Lang;
 import Vystorm.vystorm_core.region.AreaFlag;
 
-interface RailsFlags {
+/** Internal, not API. */
+public interface RailsFlags {
     enum Key {
         CART_BLOCKS, RAIL_SIGNS, RAIL_ROUTING, RAIL_SPEED, CART_COLLISIONS, CART_RETURN, TRAINS, FREIGHT, FARES;
 

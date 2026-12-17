@@ -1,5 +1,8 @@
 package at.esoren.vystormrails;
 
+import at.esoren.vystormrails.blocks.CartBlocks;
+import at.esoren.vystormrails.signs.RailSign;
+import at.esoren.vystormrails.trains.Trains;
 import static at.esoren.vystormrails.BugFixTest.*;
 import static at.esoren.vystormrails.RailsFlags.Key.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -91,7 +94,7 @@ class RailsFlagsTest {
         doReturn("Farm").when(plugin).destination(cart);
         Block rail = mock(Block.class);
         when(rail.getLocation()).thenReturn(at);
-        assertNull(call(plugin, "autoRoute", new Class<?>[]{Minecart.class, Block.class, BlockFace.class}, cart, rail, BlockFace.EAST));
+        assertNull(call(new CartRouting(plugin), "autoRoute", new Class<?>[]{Minecart.class, Block.class, BlockFace.class}, cart, rail, BlockFace.EAST));
         verify(deny).allowed(RAIL_ROUTING, at);
         verify(rail, never()).getWorld();
     }
@@ -173,7 +176,7 @@ class RailsFlagsTest {
         when(rail.getLocation()).thenReturn(at);
         StorageMinecart cart = mock(StorageMinecart.class);
         RailSign sign = RailSign.parse("[rails]", new String[]{"[rails]", "freight", "both", "3"});
-        call(plugin, "act", new Class<?>[]{Minecart.class, Block.class, RailSign.class, BlockFace.class}, cart, rail, sign, BlockFace.EAST);
+        call(new CartRouting(plugin), "act", new Class<?>[]{Minecart.class, Block.class, RailSign.class, BlockFace.class}, cart, rail, sign, BlockFace.EAST);
         verify(deny).allowed(FREIGHT, at);
         verify(cart, never()).getInventory();
         verify(cart, never()).setVelocity(any());

@@ -1,5 +1,6 @@
 package at.esoren.vystormrails;
 
+import at.esoren.vystormrails.fares.Fares;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -62,7 +63,7 @@ class BrokenFilesTest {
         RailsPlugin plugin = plugin();
         for (boolean reload : new boolean[]{false, true}) {
             logged.clear();
-            assertNotNull(RailsPlugin.readConfig(plugin.owner, reload));
+            assertNotNull(RailsConfig.readConfig(plugin.owner, reload));
             assertArrayEquals(before, Files.readAllBytes(file), "config.yml was changed (reload=" + reload + ")");
             assertEquals(1, logged.stream().filter(r -> r.getLevel() == Level.SEVERE).count());
             assertTrue(logged.getFirst().getMessage().contains("line 4, column"), logged.getFirst().getMessage());
@@ -73,10 +74,10 @@ class BrokenFilesTest {
     @Test void restartUsesLastGoodSettingsUntilOwnerRepairsFile() throws Exception {
         Path file = folder.resolve("config.yml");
         Files.writeString(file, "signs: {enabled: false}");
-        assertNull(RailsPlugin.readConfig(plugin().owner, false));
+        assertNull(RailsConfig.readConfig(plugin().owner, false));
         Files.writeString(file, BROKEN);
         RailsPlugin restarted = plugin();
-        assertNotNull(RailsPlugin.readConfig(restarted.owner, false));
+        assertNotNull(RailsConfig.readConfig(restarted.owner, false));
         assertFalse(restarted.owner.getConfig().getBoolean("signs.enabled", true));
         assertEquals(BROKEN, Files.readString(file));
     }
@@ -84,7 +85,7 @@ class BrokenFilesTest {
     @Test void givenValidConfigWithoutFavoritesLimit_whenRead_thenTheDefaultIsStillAdded() throws Exception {
         Path file = folder.resolve("config.yml");
         Files.writeString(file, "sign-header: \"[rails]\"\n", StandardCharsets.UTF_8);
-        assertNull(RailsPlugin.readConfig(plugin().owner, false));
+        assertNull(RailsConfig.readConfig(plugin().owner, false));
         assertEquals(18, YamlConfiguration.loadConfiguration(file.toFile()).getInt("favorites.max-per-world"));
     }
 

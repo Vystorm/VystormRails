@@ -1,5 +1,14 @@
 package at.esoren.vystormrails;
 
+import at.esoren.vystormrails.blocks.CartBlocks;
+import at.esoren.vystormrails.lines.TrainLineStore;
+import at.esoren.vystormrails.menu.FavoritesMenu;
+import at.esoren.vystormrails.menu.NetworkMenu;
+import at.esoren.vystormrails.network.Network;
+import at.esoren.vystormrails.track.RouteCache;
+import at.esoren.vystormrails.track.TrackLookup;
+import at.esoren.vystormrails.trains.Couplings;
+import at.esoren.vystormrails.trains.Trains;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -16,23 +25,27 @@ import org.bukkit.plugin.Plugin;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-class BugFixTest {
+/** Regression tests; its reflection helpers are shared with the tests in the feature packages. */
+public class BugFixTest {
     @TempDir Path folder;
 
-    static void field(Object target, String name, Object value) throws Exception {
+    /** Test helper for tests in the feature packages. Internal, not API. */
+    public static void field(Object target, String name, Object value) throws Exception {
         Field field = target.getClass().getDeclaredField(name);
         field.setAccessible(true);
         field.set(target, value);
     }
 
     @SuppressWarnings("unchecked")
-    static <T> T field(Object target, String name) throws Exception {
+    /** Test helper for tests in the feature packages. Internal, not API. */
+    public static <T> T field(Object target, String name) throws Exception {
         Field field = target.getClass().getDeclaredField(name);
         field.setAccessible(true);
         return (T) field.get(target);
     }
 
-    static Object call(Object target, String name, Class<?>[] types, Object... args) throws Exception {
+    /** Test helper for tests in the feature packages. Internal, not API. */
+    public static Object call(Object target, String name, Class<?>[] types, Object... args) throws Exception {
         Method method = target.getClass().getDeclaredMethod(name, types);
         method.setAccessible(true);
         try { return method.invoke(target, args); }
@@ -149,7 +162,7 @@ class BugFixTest {
         Block block = mock(Block.class); World world = mock(World.class);
         when(block.getWorld()).thenReturn(world); when(block.getType()).thenReturn(Material.RAIL);
         when(block.getX()).thenReturn(16);
-        assertNull(Track.railAt(block));
+        assertNull(TrackLookup.railAt(RegionWork.INLINE, block));
         verify(block, never()).getType();
     }
 

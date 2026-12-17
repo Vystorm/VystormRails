@@ -1,5 +1,8 @@
 package at.esoren.vystormrails;
 
+import at.esoren.vystormrails.lines.TrainLines;
+import at.esoren.vystormrails.network.Network;
+import at.esoren.vystormrails.signs.RailSign;
 import static at.esoren.vystormrails.BugFixTest.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -40,7 +43,7 @@ class StationRuntimeTest {
         });
         RailSign sign = RailSign.parse("[rails]", new String[]{"[rails]", "station", "5", "e Mine"});
         try (var teleports = mockStatic(PassengerTeleport.class); var platform = mockStatic(PlatformCompat.class)) {
-            call(plugin, "act", new Class<?>[]{Minecart.class, Block.class, RailSign.class, BlockFace.class}, cart, rail, sign, BlockFace.EAST);
+            call(new CartRouting(plugin), "act", new Class<?>[]{Minecart.class, Block.class, RailSign.class, BlockFace.class}, cart, rail, sign, BlockFace.EAST);
         }
         verify(lang).component(rider, "arrival-title", "station", "Mine");
         verify(lang).component(rider, "arrival-subtitle", "station", "Mine");
@@ -71,7 +74,7 @@ class StationRuntimeTest {
         when(support.getRelative(any(BlockFace.class))).thenReturn(side);
         when(support.getRelative(BlockFace.DOWN)).thenReturn(below);
         when(below.getWorld()).thenReturn(world); when(side.getWorld()).thenReturn(world); when(side.getX()).thenReturn(16);
-        call(plugin, "signs", new Class<?>[]{Block.class}, rail);
+        call(new RailSigns(plugin), "signs", new Class<?>[]{Block.class}, rail);
         verify(side, never()).getBlockData(); verify(side, never()).getState(false);
     }
 }

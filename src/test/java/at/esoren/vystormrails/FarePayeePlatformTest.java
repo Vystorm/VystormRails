@@ -1,5 +1,7 @@
 package at.esoren.vystormrails;
 
+import at.esoren.vystormrails.fares.Fares;
+import at.esoren.vystormrails.network.RailClock;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -62,9 +64,9 @@ class FarePayeePlatformTest {
         when(flags.allowed(RailsFlags.Key.FARES, rider, station)).thenReturn(true);
         when(cart.getPassengers()).thenReturn(List.of(rider, exempt));
 
-        var charge = RailsPlugin.class.getDeclaredMethod("chargeFares", Minecart.class, String.class);
+        var charge = FareDesk.class.getDeclaredMethod("chargeFares", Minecart.class, String.class);
         charge.setAccessible(true);
-        assertDoesNotThrow(() -> charge.invoke(plugin, cart, "Central"));
+        assertDoesNotThrow(() -> charge.invoke(new FareDesk(plugin), cart, "Central"));
         verify(flags).allowed(RailsFlags.Key.FARES, exempt, station);
         verify(economy, never()).has(eq(exempt), anyDouble());
         verify(cart, never()).removePassenger(exempt);
@@ -99,7 +101,7 @@ class FarePayeePlatformTest {
         set(plugin, "lang", lang);
         plugin.confirmTicket(rider, () -> {});
         verify(lang).plain(rider, "rails-ticket-quote", "price", "50 coins", "expiry",
-                RailsPlugin.ticketQuoteTime(prior + 86_400_000L));
+                RailClock.ticketQuoteTime(prior + 86_400_000L));
         var confirm = org.mockito.ArgumentCaptor.forClass(Runnable.class);
         verify(dialogs).confirm(any(), eq(rider), any(), any(), confirm.capture(), any(), any());
         verify(vault, never()).withdraw(any(), anyDouble());
@@ -111,7 +113,7 @@ class FarePayeePlatformTest {
 
     @Test void ticketQuoteShowsAPlainDateAndTimeInsteadOfATimestamp() {
         long millis = java.time.Instant.parse("2026-12-13T14:05:42.123Z").toEpochMilli();
-        assertEquals("2026-12-13 14:05", RailsPlugin.ticketQuoteTime(millis));
+        assertEquals("2026-12-13 14:05", RailClock.ticketQuoteTime(millis));
     }
 
     private static void set(Object target, String name, Object value) throws Exception {

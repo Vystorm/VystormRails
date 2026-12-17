@@ -1,5 +1,10 @@
 package at.esoren.vystormrails;
 
+import at.esoren.vystormrails.blocks.CartBlocks;
+import at.esoren.vystormrails.command.RailsCommand;
+import at.esoren.vystormrails.lines.TrainLines;
+import at.esoren.vystormrails.network.Network;
+import at.esoren.vystormrails.stats.RailsPlaceholders;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
@@ -149,10 +154,10 @@ class RailSwitchesTest {
 
     @Test void givenSignsDestinationsLinesOff_whenCartsMove_thenNothingActs() throws Exception {
         RailsPlugin plugin = plugin(shipped(), mock(Lang.class));
-        var signs = RailsPlugin.class.getDeclaredMethod("signs", Block.class);
+        var signs = RailSigns.class.getDeclaredMethod("signs", Block.class);
         signs.setAccessible(true);
         field(plugin, "signsOff", true);
-        assertEquals(List.of(), signs.invoke(plugin, (Block) null), "signs off: no sign is even looked for");
+        assertEquals(List.of(), signs.invoke(new RailSigns(plugin), (Block) null), "signs off: no sign is even looked for");
         field(plugin, "destinationsOff", true);
         assertNull(plugin.destination(mock(Minecart.class)), "destinations off: carts ride without one");
         assertNull(plugin.destination(mock(Player.class)));
@@ -183,7 +188,7 @@ class RailSwitchesTest {
     @Test void givenFeaturesSwitched_whenTabCompleting_thenTheSameTreeFollowsTheSwitchAtOnce() throws Exception {
         YamlConfiguration config = with(RailSwitches.LINES, false);
         config.set(RailSwitches.INFO, false);
-        var spec = RailsPlugin.commandSpec(plugin(config, mock(Lang.class)));
+        var spec = RailsCommand.commandSpec(plugin(config, mock(Lang.class)));
         List<String> switched = List.of("line", "departures", "info", "blocks");
         for (String name : switched) {
             assertFalse(spec.children().get(name).visibleTo(null), name);
@@ -203,7 +208,7 @@ class RailSwitchesTest {
         var commands = mock(Vystorm.vystorm_core._uiMethods.commands.CommandInterface.class);
         when(core.command()).thenReturn(commands);
         field(plugin, "core", core);
-        List<Boolean> before = RailsPlugin.listing(plugin.getConfig());
+        List<Boolean> before = RailsCommand.listing(plugin.getConfig());
         plugin.refreshIfChanged(before);
         verify(commands, never()).refresh();
         doReturn(with(RailSwitches.FAVORITES, false)).when(plugin).getConfig();

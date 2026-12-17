@@ -1,5 +1,9 @@
 package at.esoren.vystormrails;
 
+import at.esoren.vystormrails.command.RailsCommand;
+import at.esoren.vystormrails.lines.LineEditor;
+import at.esoren.vystormrails.lines.TrainLines;
+import at.esoren.vystormrails.network.Network;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -51,7 +55,7 @@ class RailsCommandsTest {
         when(plugin.isEnabled()).thenReturn(true);
         when(plugin.getName()).thenReturn("VystormRails");
         Lang lang = Lang.create("VystormRails", Map.of("en", read("en.yml"), "de", read("de.yml"), "zh_cn", read("zh_cn.yml")));
-        return CommandTesting.detached(plugin, lang, RailsPlugin.commandSpec(rails));
+        return CommandTesting.detached(plugin, lang, RailsCommand.commandSpec(rails));
     }
 
     private Player player(Locale locale, String... permissions) {

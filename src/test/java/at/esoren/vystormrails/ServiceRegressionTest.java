@@ -1,5 +1,15 @@
 package at.esoren.vystormrails;
 
+import at.esoren.vystormrails.blocks.CartBlocks;
+import at.esoren.vystormrails.command.RailsCommand;
+import at.esoren.vystormrails.fares.Fares;
+import at.esoren.vystormrails.lines.TrainLines;
+import at.esoren.vystormrails.network.Network;
+import at.esoren.vystormrails.network.RailSurvey;
+import at.esoren.vystormrails.network.StationNames;
+import at.esoren.vystormrails.signs.Freight;
+import at.esoren.vystormrails.signs.RailSign;
+import at.esoren.vystormrails.trains.Trains;
 import Vystorm.vystorm_core._coreMethods.dataStorage.AtomicFilesInterface;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -92,8 +102,8 @@ class ServiceRegressionTest {
     }
 
     @Test void typoSuggestionsPreferNearMatches() {
-        assertTrue(RailsPlugin.difference("Centarl", "Central") < RailsPlugin.difference("Centarl", "Harbor"));
-        assertEquals(0, RailsPlugin.difference("West End", "WEST END"));
+        assertTrue(StationNames.difference("Centarl", "Central") < StationNames.difference("Centarl", "Harbor"));
+        assertEquals(0, StationNames.difference("West End", "WEST END"));
     }
 
     @Test void offlineReturnSavesNamedCartBeforeRemovingEntity(@TempDir Path folder) throws Exception {
@@ -106,7 +116,7 @@ class ServiceRegressionTest {
         when(cart.getCustomName()).thenReturn("Morning express");
         Path pending = folder.resolve("returns").resolve(owner.toString()).resolve(id + ".yml");
         doAnswer(invocation -> { assertTrue(Files.isRegularFile(pending)); return null; }).when(cart).remove();
-        call(plugin, "returnCart", new Class<?>[]{Minecart.class, UUID.class, Player.class}, cart, owner, null);
+        call(new CartReturns(plugin), "returnCart", new Class<?>[]{Minecart.class, UUID.class, Player.class}, cart, owner, null);
         var record = YamlConfiguration.loadConfiguration(pending.toFile());
         assertEquals("MINECART", record.getString("material"));
         assertEquals("Morning express", record.getString("name"));
@@ -124,11 +134,11 @@ class ServiceRegressionTest {
         when(data.get(wait, PersistentDataType.STRING)).thenReturn("12345|WEST|0.4|West End");
         var holds = new java.util.HashMap<UUID, Object>();
         field(plugin, "holds", holds);
-        call(plugin, "restoreWait", new Class<?>[]{Minecart.class}, cart);
+        call(new StationHolds(plugin), "restoreWait", new Class<?>[]{Minecart.class}, cart);
         assertTrue(holds.get(id).toString().contains("station=West End"));
         holds.clear();
         when(data.get(wait, PersistentDataType.STRING)).thenReturn("12345|WEST|NaN|West End");
-        call(plugin, "restoreWait", new Class<?>[]{Minecart.class}, cart);
+        call(new StationHolds(plugin), "restoreWait", new Class<?>[]{Minecart.class}, cart);
         assertTrue(holds.isEmpty());
         verify(data).remove(wait);
     }
@@ -203,10 +213,10 @@ class ServiceRegressionTest {
         field(plugin, "lang", mock(Vystorm.vystorm_core.lang.Lang.class));
         doReturn(false).when(plugin).off(player, RailSwitches.INFO);
         for (String option : List.of("quiet", "speedometer", "park"))
-            call(plugin, "preference", new Class<?>[]{Player.class, String.class}, player, option);
+            call(new RailsCommand(plugin), "preference", new Class<?>[]{Player.class, String.class}, player, option);
         for (String key : List.of("quiet", "hide_speed", "park_on_exit"))
             assertTrue(playerData.has(new NamespacedKey("vystormrails", key), PersistentDataType.BYTE));
-        call(plugin, "preference", new Class<?>[]{Player.class, String.class}, player, "quiet");
+        call(new RailsCommand(plugin), "preference", new Class<?>[]{Player.class, String.class}, player, "quiet");
         assertFalse(playerData.has(new NamespacedKey("vystormrails", "quiet"), PersistentDataType.BYTE));
         assertTrue(playerData.has(new NamespacedKey("vystormrails", "hide_speed"), PersistentDataType.BYTE));
     }
@@ -231,7 +241,7 @@ class ServiceRegressionTest {
         }
         riders.getLast().getPersistentDataContainer().set(new NamespacedKey("vystormrails", "platform/" + world.getUID()), PersistentDataType.LONG, 99L);
         when(cart.getPassengers()).thenReturn(riders);
-        call(plugin, "clearDestination", new Class<?>[]{Minecart.class, String.class, long.class}, cart, "Central", 17L);
+        call(new Destinations(plugin), "clearDestination", new Class<?>[]{Minecart.class, String.class, long.class}, cart, "Central", 17L);
         assertNull(plugin.destination((Player) riders.getFirst()));
         assertEquals("Harbor", plugin.destination((Player) riders.get(1)));
         assertEquals("Central", plugin.destination((Player) riders.getLast()));
@@ -275,7 +285,7 @@ class ServiceRegressionTest {
         field(plugin, "holds", new java.util.HashMap<>());
         cartData.set(TrainLines.STATION, PersistentDataType.STRING, "Central");
         plugin.lineHold(cart, 1, org.bukkit.block.BlockFace.WEST, .4);
-        call(plugin, "tickHolds", new Class<?>[0]);
+        call(new StationHolds(plugin), "tickHolds", new Class<?>[0]);
         verify(lines).depart(cart);
         verify(plugin, never()).faresEnabled();
         verify(cart, never()).setVelocity(any());
@@ -347,13 +357,13 @@ class ServiceRegressionTest {
         RailsPlugin plugin = TestCore.attach(mock(RailsPlugin.class, CALLS_REAL_METHODS));
         doReturn(folder.toFile()).when(plugin).getDataFolder();
         field(plugin, "header", "[metro]");
-        call(plugin, "loadHeaders", new Class<?>[]{String.class}, "[rails]");
+        call(new RailsConfig(plugin), "loadHeaders", new Class<?>[]{String.class}, "[rails]");
         field(plugin, "header", "[train]");
-        call(plugin, "loadHeaders", new Class<?>[]{String.class}, "[metro]");
+        call(new RailsConfig(plugin), "loadHeaders", new Class<?>[]{String.class}, "[metro]");
         RailsPlugin restarted = TestCore.attach(mock(RailsPlugin.class, CALLS_REAL_METHODS));
         doReturn(folder.toFile()).when(restarted).getDataFolder();
         field(restarted, "header", "[train]");
-        call(restarted, "loadHeaders", new Class<?>[]{String.class}, "[rails]");
+        call(new RailsConfig(restarted), "loadHeaders", new Class<?>[]{String.class}, "[rails]");
         java.util.Set<String> accepted = field(restarted, "acceptedHeaders");
         assertTrue(accepted.contains("[METRO]"));
         assertFalse(accepted.contains("[train]"));
@@ -399,11 +409,11 @@ class ServiceRegressionTest {
         when(core.gui()).thenReturn(gui);
         doReturn(config).when(plugin).getConfig();
         config.set("tutorial.enabled", true);
-        call(plugin, "updateTutorial", new Class<?>[0]);
-        call(plugin, "updateTutorial", new Class<?>[0]);
+        call(new RailsConfig(plugin), "updateTutorial", new Class<?>[0]);
+        call(new RailsConfig(plugin), "updateTutorial", new Class<?>[0]);
         verify(core).registerTutorial(owner);
         config.set("tutorial.enabled", false);
-        call(plugin, "updateTutorial", new Class<?>[0]);
+        call(new RailsConfig(plugin), "updateTutorial", new Class<?>[0]);
         verify(gui).unregisterMenu(owner, "tutorial");
     }
 
@@ -431,9 +441,9 @@ class ServiceRegressionTest {
         field(plugin, "lang", lang);
         doReturn(true).when(plugin).faresEnabled();
         var types = new Class<?>[]{Player.class, Minecart.class, String.class, long.class};
-        call(plugin, "previewFare", types, player, cart, "Pier", expiry - 1);
+        call(new FareDesk(plugin), "previewFare", types, player, cart, "Pier", expiry - 1);
         verify(lang, never()).send(player, "fare-preview", "fare", "5 coins");
-        call(plugin, "previewFare", types, player, cart, "Pier", expiry);
+        call(new FareDesk(plugin), "previewFare", types, player, cart, "Pier", expiry);
         verify(lang).send(player, "fare-preview", "fare", "5 coins");
         verify(vault, never()).withdraw(any(), anyDouble());
     }

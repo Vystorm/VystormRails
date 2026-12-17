@@ -1,3 +1,8 @@
+## 1.27.1 — 2026-12-17
+
+- Inside: the code is split into smaller parts by feature, the way Vystorm Core is. Commands, permissions, configs and saved data stay exactly the same.
+- Requires Vystorm Core 0.88.0 or newer.
+
 ## 1.27.0 — 2026-12-16
 
 - Runs on Folia. Station stops, trains, cart blocks, the speedometer, timetables and the map survey each work on the thread of the cart, player or chunk concerned. Paper, Purpur and Spigot work as before. On Folia, auto-routing, signals and the free-platform check look only as far as the region the cart is in, like at the edge of loaded track.

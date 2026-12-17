@@ -36,7 +36,7 @@ class FeatureLabelsTest {
         Lang lang = mock(Lang.class);
         when(lang.ref(anyString())).thenAnswer(call -> "{lang:rails:" + call.getArgument(0) + "}");
         Plugin plugin = mock(Plugin.class);
-        RailsPlugin.declareSwitches(config, plugin, lang);
+        RailsConfig.declareSwitches(config, plugin, lang);
         assertReceived(config, new File("src/main/resources/config.yml"), "src/main/resources/lang/");
     }
 

@@ -12,12 +12,13 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * A Core hub for tests without a server. Every manager is the interface's own default: its parts delegate to Core's
  * static code exactly as the plugin's direct calls did before, so static mocks of Core classes keep working.
+ * Internal, not API.
  */
-final class TestCore {
+public final class TestCore {
     private TestCore() {}
 
-    /** Gives a mocked plugin the hub, both through {@code core()} and in its field (for real methods). */
-    static RailsPlugin attach(RailsPlugin plugin) {
+    /** Gives a mocked plugin the hub, both through {@code core()} and in its field (for real methods). Internal, not API. */
+    public static RailsPlugin attach(RailsPlugin plugin) {
         API api = api();
         try {
             var owner = RailsPlugin.class.getDeclaredField("owner");

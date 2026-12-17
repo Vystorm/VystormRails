@@ -6,9 +6,10 @@ import io.papermc.paper.registry.RegistryAccess;
 import org.bukkit.Registry;
 import org.bukkit.Sound;
 
-/** Supplies the modern API's sound constants without starting a server. */
-final class SoundRegistryTestSupport {
-    static void initialize() throws Exception {
+/** Supplies the modern API's sound constants without starting a server. Internal, not API. */
+public final class SoundRegistryTestSupport {
+    /** Internal, not API. */
+    public static void initialize() throws Exception {
         RegistryAccess access = mock(RegistryAccess.class, invocation -> {
             if (!invocation.getMethod().getName().equals("getRegistry")) return RETURNS_DEFAULTS.answer(invocation);
             return Proxy.newProxyInstance(Registry.class.getClassLoader(), new Class<?>[]{Registry.class}, (proxy, method, args) -> {

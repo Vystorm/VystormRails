@@ -1,5 +1,7 @@
 package at.esoren.vystormrails;
 
+import at.esoren.vystormrails.network.Network;
+import at.esoren.vystormrails.signs.RailSign;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -57,9 +59,9 @@ class SignCacheTest {
 
     @SuppressWarnings("unchecked")
     private Optional<RailSign> read(RailsPlugin plugin, Block block) throws Exception {
-        Method method = RailsPlugin.class.getDeclaredMethod("sign", Block.class);
+        Method method = RailSigns.class.getDeclaredMethod("sign", Block.class);
         method.setAccessible(true);
-        return (Optional<RailSign>) method.invoke(plugin, block);
+        return (Optional<RailSign>) method.invoke(new RailSigns(plugin), block);
     }
 
     @Test void deniedSignStaysReadableButDoesNotActOnCarts() throws Exception {
@@ -70,7 +72,7 @@ class SignCacheTest {
         var at = new org.bukkit.Location(sign.getWorld(), 1, 64, 2);
         when(sign.getLocation()).thenReturn(at);
         var found = new java.util.ArrayList<RailSign>();
-        BugFixTest.call(plugin, "addSign", new Class<?>[]{java.util.List.class, Block.class, boolean.class}, found, sign, true);
+        BugFixTest.call(new RailSigns(plugin), "addSign", new Class<?>[]{java.util.List.class, Block.class, boolean.class}, found, sign, true);
         assertTrue(found.isEmpty());
         verify(flags).allowed(RailsFlags.Key.RAIL_SIGNS, at);
         assertEquals("Farm", read(plugin, sign).orElseThrow().text());
@@ -92,7 +94,7 @@ class SignCacheTest {
         when(support.getRelative(org.bukkit.block.BlockFace.DOWN)).thenReturn(sign);
         when(side.getWorld()).thenReturn(world);
         assertTrue(plugin.stationStillThere(world, new Network.Station("Central", 3, 64, 4)));
-        assertEquals(java.util.List.of(), BugFixTest.call(plugin, "actingSigns", new Class<?>[]{Block.class}, rail));
+        assertEquals(java.util.List.of(), BugFixTest.call(new RailSigns(plugin), "actingSigns", new Class<?>[]{Block.class}, rail));
     }
 
     @Test void identicalCoordinatesKeepEachWorldDestination() throws Exception {
