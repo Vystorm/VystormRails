@@ -81,6 +81,29 @@ public class RailsPanelTest {
         assertEquals("central", table.get("selected").getAsString());
     }
 
+    @Test void givenNoDestination_whenRendered_thenOneShortLineWithClearAndTheFooterIsOrdered() throws Exception {
+        var row = new RailsPanel.Station("central", "Central", 10, 64, 20, 22, true);
+        var o = overview(false, List.of(row), "central");
+        var none = new RailsPanel.Overview(o.owner(), o.world(), false, null, 20, 150, o.rows(), o.selected(), 0, 1, "",
+                o.sort(), o.cells(), o.scale(), o.tab(), null, false, false, false, true);
+        for (String code : List.of("en", "de", "fr", "it", "pt_br", "ru", "zh_cn")) {
+            JsonObject doc = write(none, code);
+            String line = PanelTesting.plain(PanelTesting.find(doc, "current-destination").get("text"));
+            assertFalse(line.contains("/rails"), code + " " + line);
+            assertTrue(line.length() <= 30, code + " " + line);
+            assertTrue(PanelTesting.find(doc, "clear").get("disabled").getAsBoolean());
+            assertNotNull(PanelTesting.find(PanelTesting.find(doc, "destination-bar"), "clear"));
+            assertFalse(doc.toString().contains("panel-") || doc.toString().contains("map-zoom"), code + doc);
+            assertTrue(PanelTesting.plain(PanelTesting.find(doc, "other-menu").get("label")).length() <= 11, code);
+        }
+        JsonObject doc = write(none, "en");
+        assertEquals("No destination set", PanelTesting.plain(PanelTesting.find(doc, "current-destination").get("text")));
+        List<String> ids = PanelTesting.ids(doc);
+        assertTrue(ids.indexOf("other-menu") < ids.indexOf("lines") && ids.indexOf("lines") < ids.indexOf("refresh")
+                && ids.indexOf("refresh") < ids.indexOf("hub"), ids.toString());
+        assertTrue(doc.toString().contains("1 field = 8 blocks") && !doc.toString().contains("Zoom: 1 field"), doc.toString());
+    }
+
     @Test void givenMissingFavorite_whenRendered_thenRemovalIsConfirmedAndTravelDisabled() throws Exception {
         var missing = new RailsPanel.Station("missing", "Old Harbor", 0, 0, 0, 0, false);
         JsonObject doc = write(overview(true, List.of(missing), "missing"), "en");

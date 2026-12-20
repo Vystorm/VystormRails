@@ -269,24 +269,25 @@ public final class RailsPanel {
                 .onSelect((a, key) -> change(a, o, actions, "select", key)).grow(2);
         Ui.Box detail = Ui.col().gap(6).grow(3).id("station-detail");
         if (chosen != null) {
+            // 1.28.0: the main action right under the facts, timetable and ticket after it, removal and the fare (admin) last
             detail.children(Ui.heading(chosen.name()).level(2), Ui.item(chosen.known() ? Material.BELL : Material.BARRIER));
             if (chosen.known()) {
                 detail.child(Ui.kv().id("station-stats")
                         .row(ctx.text("panel-distance"), ctx.text("map-distance", "distance", chosen.distance()))
                         .row(ctx.text("panel-location"), chosen.x() + ", " + chosen.y() + ", " + chosen.z()));
                 if (chosen.name().equalsIgnoreCase(o.destination())) detail.child(Ui.badge(ctx.text("map-station-dest")).color("accent"));
-                if (o.board() != null) board(ctx, o, actions, detail);
             } else detail.child(Ui.text(ctx.text("favorites-missing")));
             detail.child(Ui.button("destination").label(ctx.text("panel-destination")).icon(Ui.item(Material.MINECART)).primary()
                     .disabled(!chosen.known()).onClick(a -> change(a, o, actions, "destination", chosen.name())));
+            if (chosen.known() && o.canFavorite()) detail.child(Ui.button("save-favorite").icon(Ui.item(Material.NETHER_STAR))
+                    .label(ctx.text(o.saved() ? "rails-saved" : "rails-save")).disabled(o.saved())
+                    .onClick(a -> change(a, o, actions, "save", null)));
+            if (chosen.known() && o.board() != null) board(ctx, o, actions, detail);
             if (o.favorites()) detail.child(Ui.button("remove").label(ctx.text("panel-remove")).icon(Ui.item(Material.BARRIER)).danger()
                     .confirm(ctx.text("panel-remove"), ctx.text("panel-remove-confirm", "station", chosen.name()))
                     .onClick(a -> change(a, o, actions, "remove", chosen.name())));
-            if (chosen.known() && o.canFavorite()) detail.child(Ui.button("save-favorite")
-                    .label(ctx.text(o.saved() ? "rails-saved" : "rails-save")).disabled(o.saved())
-                    .onClick(a -> change(a, o, actions, "save", null)));
-            if (chosen.known() && o.editFare()) detail.child(leave(ctx, o, actions, "fare", "rails-edit-fare"));
-        } else detail.child(Ui.text(ctx.text("panel-pick")));
+            if (chosen.known() && o.editFare()) detail.child(leave(ctx, o, actions, "fare", "rails-edit-fare").icon(Ui.item(Material.GOLD_INGOT)).ghost());
+        } else detail.child(Ui.text(ctx.text("panel-pick")).style(Ui.TextStyle.MUTED));
         Ui.Box stations = Ui.col().gap(6).children(Ui.input("search", ctx.text("panel-search")).value(o.query()).maxLength(100)
                         .search((a, query) -> change(a, o, actions, "search", query)), Ui.row().gap(8).children(table, detail));
         Panel panel = Panel.page(ctx.text(o.favorites() ? "favorites-title" : "map-title"))
@@ -296,21 +297,25 @@ public final class RailsPanel {
         else panel.child(Ui.tabs("views").tab("stations", ctx.text("panel-stations"), stations)
                 .tab("map", ctx.text("panel-map"), map(ctx, o, actions)).select(o.tab())
                 .onTab((a, tab) -> change(a, o, actions, "tab", tab)));
-        panel.child(Ui.text(o.destination() == null ? ctx.text("dest-none") : ctx.text("map-you-dest", "dest", o.destination())).id("current-destination"));
-        panel.footer(leave(ctx, o, actions, "hub", "rails-hub"));
-        if (o.lines()) panel.footer(leave(ctx, o, actions, "lines", "rails-lines"));
-        return panel.footer(Ui.button("other-menu").label(ctx.text(o.favorites() ? "panel-stations" : "favorites-title"))
-                        .icon(Ui.item(o.favorites() ? Material.MINECART : Material.BELL)).ghost().onClick(a -> {
-                            Result result = actions.change(a.player(), o, "navigate", null);
-                            if (result.success()) a.closeAndThen(player -> {
-                                if (actions.change(player, o, "navigate", null).success()) actions.open(player, !o.favorites());
-                            });
-                            return result;
-                        }),
-                Ui.button("refresh").label(ctx.text("panel-refresh")).icon(Ui.item(Material.COMPASS)).ghost()
+        // 1.28.0: one short line with the destination and its Clear button (was a long hint over both columns and a footer button)
+        panel.child(Ui.row().gap(8).id("destination-bar").children(
+                o.destination() == null ? Ui.text(ctx.text("panel-dest-none")).style(Ui.TextStyle.MUTED).id("current-destination")
+                        : Ui.text(ctx.text("map-you-dest", "dest", o.destination())).id("current-destination"),
+                Ui.button("clear").label(ctx.text("panel-clear")).icon(Ui.item(Material.BARRIER)).ghost().disabled(o.destination() == null)
+                        .onClick(a -> change(a, o, actions, "clear", null))));
+        // 1.28.0 footer: the other list first, then lines and refresh, the hub last
+        panel.footer(Ui.button("other-menu").label(ctx.text(o.favorites() ? "panel-stations" : "panel-favorites"))
+                .icon(Ui.item(o.favorites() ? Material.MINECART : Material.NETHER_STAR)).onClick(a -> {
+                    Result result = actions.change(a.player(), o, "navigate", null);
+                    if (result.success()) a.closeAndThen(player -> {
+                        if (actions.change(player, o, "navigate", null).success()) actions.open(player, !o.favorites());
+                    });
+                    return result;
+                }));
+        if (o.lines()) panel.footer(leave(ctx, o, actions, "lines", "rails-lines").icon(Ui.item(Material.RAIL)));
+        return panel.footer(Ui.button("refresh").label(ctx.text("panel-refresh")).icon(Ui.item(Material.CLOCK)).ghost()
                         .onClick(a -> change(a, o, actions, "refresh", null)),
-                Ui.button("clear").label(ctx.text("panel-clear")).icon(Ui.item(Material.BARRIER)).disabled(o.destination() == null)
-                        .onClick(a -> change(a, o, actions, "clear", null)));
+                leave(ctx, o, actions, "hub", "rails-hub").icon(Ui.item(Material.COMPASS)).ghost());
     }
 
     private static Ui.Button leave(PanelContext ctx, Overview o, Actions actions, String operation, String key) {
@@ -358,7 +363,7 @@ public final class RailsPanel {
         }
         Ui.Select zoom = Ui.select("zoom", ctx.text("panel-zoom"));
         for (int i = 0; i < NetworkMenu.SCALES.length; i++) {
-            zoom.option(Integer.toString(i), ctx.text("map-zoom", "scale", NetworkMenu.SCALES[i]));
+            zoom.option(Integer.toString(i), ctx.text("panel-zoom-option", "scale", NetworkMenu.SCALES[i]));
             if (NetworkMenu.SCALES[i] == o.scale()) zoom.value(Integer.toString(i));
         }
         zoom.onChange((a, value) -> change(a, o, actions, "zoom", value));

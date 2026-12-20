@@ -1,3 +1,11 @@
+## 1.28.0 — 2026-12-20
+
+- `/rails` menu: the long "No destination. Set one with /rails dest NAME…" line that ran over both columns is now one short line ("No destination set" or "Destination: X") with the Clear button right beside it, instead of a separate footer button.
+- `/rails` menu, station details: "Set destination" comes right under the distance and position, then "Save favorite", the next departures and the day ticket; "Remove favorite" and the admin "Edit fare" come last.
+- `/rails` menu, bottom bar: Favorites (or Stations) first, then Lines, Refresh and the main-menu Hub last; every button has an icon, and the labels are short enough not to be cut in any language.
+- Shorter captions: "Fare" and "Day ticket" in the ticket box, "Position" instead of "Coordinates", and the map zoom list reads "1 field = 8 blocks" without repeating "Zoom".
+- Requires Vystorm Core 0.88.0 or newer.
+
 ## 1.27.1 — 2026-12-17
 
 - Inside: the code is split into smaller parts by feature, the way Vystorm Core is. Commands, permissions, configs and saved data stay exactly the same.
