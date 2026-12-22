@@ -66,6 +66,7 @@ speed:
   cap: 1.5
   # Brake to curve-speed before curves, slopes and track ends.
   slow-before-curves: true
+  # Speed in blocks per tick (at least 0.05). 0.4 is the normal speed of a cart.
   curve-speed: 0.4
   # How many rail blocks ahead are checked.
   lookahead: 3
@@ -81,6 +82,7 @@ speed:
 collisions:
   # Ridden carts push mobs off the track instead of stopping.
   push-mobs: true
+  # Damage a pushed mob takes, 2 = one heart. 0 = none.
   mob-damage: 0.0
   # Slower carts bump into mobs as in vanilla.
   min-speed: 0.25
