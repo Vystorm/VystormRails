@@ -1,0 +1,17 @@
+title: 'Rails'
+permission: vystormrails.use
+pages:
+  - title: 'Tu red ferroviaria'
+    gif: "tutorial/network.gif"
+    text: |
+      /rails o el menú (/vmenu → Mundo) muestra el mapa de la red con las estaciones y tu vagoneta.
+      Escribe /rails help para ver todos los comandos.
+  - title: 'Viajar a un destino'
+    gif: "tutorial/travel.gif"
+    text: |
+      Siéntate en una vagoneta y usa /rails dest ESTACIÓN. Los desvíos te guían solos. Guarda estaciones con /rails favorite.
+  - title: 'Bloques para vagonetas'
+    gif: "tutorial/blocks.gif"
+    text: |
+      Los bloques bajo los raíles cambian el viaje: los bloques de oro y de diamante te aceleran, la arena de almas te frena. /rails blocks los lista todos.
+      Escribe /rails help para ver todos los comandos.

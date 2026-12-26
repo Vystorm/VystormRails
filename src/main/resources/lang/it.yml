@@ -397,3 +397,4 @@ rail-kept-carts-desc: "Al massimo questo numero di carrelli o treni di linea (1â
 panel-dest-none: "Nessuna destinazione"
 panel-zoom-option: "1 casella = {scale} blocchi"
 panel-favorites: "Preferiti"
+console-help: "<gray>Usa /rails help per l'elenco dei comandi."

@@ -87,7 +87,7 @@ public final class RailsCommand {
         return CommandSpec.command("rails")
                 .permission("vystormrails.use")
                 .aliases("vrails", "cart")
-                .executes(ctx -> { if (ctx.sender() instanceof Player player) p.openNetwork(player); else ctx.sender().sendMessage("/rails help"); })
+                .executes(ctx -> { if (ctx.sender() instanceof Player player) p.openNetwork(player); else p.lang.send(ctx.sender(), "console-help"); })
                 .sub("dest", s -> hide(p, s, RailSwitches.DESTINATIONS).aliases("destination").playerOnly()
                         .arg(Arg.greedy("name").optional().suggests((ctx, prefix) -> {
                             List<String> options = new ArrayList<>(List.of(ctx.valueName("clear")));

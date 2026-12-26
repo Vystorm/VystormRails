@@ -4,7 +4,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 /** Bukkit entry point. Checks the Core version and starts the Core-backed implementation. */
 public final class RailsBootstrap extends JavaPlugin {
-    static final String MIN_CORE = "0.88.0";
+    static final String MIN_CORE = "0.91.0";
     private Object delegate;
     private Runnable shutdown;
     private java.util.function.BooleanSupplier economyReady;
@@ -25,7 +25,7 @@ public final class RailsBootstrap extends JavaPlugin {
                 question.addProperty("recommended", "off");
                 var text = question.getAsJsonObject("text");
                 var status = java.util.Map.of("en", "No economy is connected.", "de", "Keine Wirtschaft angebunden.",
-                        "fr", "Aucune économie connectée.", "it", "Nessuna economia collegata.",
+                        "fr", "Aucune économie connectée.", "es", "No hay ninguna economía conectada.", "it", "Nessuna economia collegata.",
                         "pt_br", "Nenhuma economia conectada.", "ru", "Экономика не подключена.", "zh_cn", "未连接经济插件。");
                 for (String code : status.keySet()) text.addProperty(code, status.get(code) + " " + text.get(code).getAsString());
             }

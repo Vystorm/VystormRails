@@ -31,7 +31,7 @@ import java.util.UUID;
 class ServiceRegressionTest {
     @Test void rejectedSaveLeavesLiveFareIntact(@TempDir Path folder) throws Exception {
         Path file = folder.resolve("fares.yml");
-        Fares fares = new Fares(file, AtomicFilesInterface.DEFAULT);
+        Fares fares = new Fares(file, AtomicFilesInterface.DEFAULT, Vystorm.vystorm_core.config.YamlFilesInterface.DEFAULT);
         fares.set("Pier", 5);
         Files.delete(file);
         Files.createDirectory(file);
@@ -495,7 +495,7 @@ class ServiceRegressionTest {
     }
 
     @Test void signHelpListsAcceptedActionsInEveryLanguage() {
-        for (String code : List.of("de","en","fr","it","pt_br","ru","zh_cn")) {
+        for (String code : List.of("de","en","fr","es","it","pt_br","ru","zh_cn")) {
             var lang = YamlConfiguration.loadConfiguration(Path.of("src/main/resources/lang", code + ".yml").toFile());
             for (String action : List.of("station","speed","dest","switch","collect","freight"))
                 assertTrue(lang.getString("sign-invalid").contains(action), code + " " + action);

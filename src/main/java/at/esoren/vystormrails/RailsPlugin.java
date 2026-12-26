@@ -269,6 +269,14 @@ public final class RailsPlugin implements Listener {
         RailsMenuEntries.register(this);
     }
 
+    /**
+     * Whether an open inventory is one of this plugin's chest menus (network, favorites, station, station picker or
+     * any later one): its holder is a class of this plugin. Internal, not API.
+     */
+    public static boolean ownMenu(Object holder) {
+        return holder != null && holder.getClass().getName().startsWith("at.esoren.vystormrails.");
+    }
+
     void onDisable() {
         if (panels != null) {
             try { panels.close(); }
@@ -281,7 +289,7 @@ public final class RailsPlugin implements Listener {
         if (inventory != null) for (Player player : getServer().getOnlinePlayers()) {
             if (!work().mine(player)) continue; // Folia: players are kicked before plugins stop
             var holder = inventory.top(player.getOpenInventory()).getHolder();
-            if (holder instanceof NetworkMenu || holder instanceof FavoritesMenu) player.closeInventory();
+            if (ownMenu(holder)) player.closeInventory();   // the icons of a menu left open could be taken out
         }
         if (lineChunks != null) lineChunks.release();
         holds.clear();

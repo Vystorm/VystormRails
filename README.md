@@ -51,11 +51,11 @@ Definitions persist atomically in `lines.yml` (16 per owner, 128 total); the wor
 - **No clutter:** leaving or breaking your cart puts it straight back into your inventory.
 - **Vanilla stays vanilla:** powered rails launch, activator rails eject, hoppers load – Rails does not duplicate them.
 - Texts in seven languages: English, German, French, Italian, Brazilian Portuguese, Russian and Simplified Chinese (`lang/*.yml`). `config.yml` is editable in game with `/vadmin config`.
-- Tested on Paper and Purpur 26.2, Paper 1.20.6, Spigot 26.2 and Folia 26.3. Plugin bytecode requires Java 21+; use the Java version required by your server (Java 25 for current Paper). Needs [Vystorm Core](https://www.spigotmc.org/resources/139848/) 0.88.0+ (free).
+- Tested on Paper and Purpur 26.2, Paper 1.20.6, Spigot 26.2 and Folia 26.3. Plugin bytecode requires Java 21+; use the Java version required by your server (Java 25 for current Paper). Needs [Vystorm Core](https://www.spigotmc.org/resources/139848/) 0.91.0+ (free).
 
 ## Area flags
 
-With Vystorm Core 0.74.0 or newer and Vystorm Protect, open **Plugins** in the Protect area menu to control these features locally. Global configuration switches still apply. Rails needs Core 0.88.0 or newer.
+With Vystorm Core 0.74.0 or newer and Vystorm Protect, open **Plugins** in the Protect area menu to control these features locally. Global configuration switches still apply. Rails needs Core 0.91.0 or newer.
 
 | Flag | What denying it switches off |
 | --- | --- |

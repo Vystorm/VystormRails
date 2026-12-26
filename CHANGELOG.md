@@ -1,3 +1,13 @@
+## 1.29.0 — 2026-12-26
+
+- Needs Vystorm Core 0.91.0 or newer.
+- YAML error handling now comes from Vystorm Core: a config.yml with a typo is still left as it is, the start still falls back to config.last-good.yml and a reload keeps the settings in use. A fares.yml with a YAML error is still copied aside before anything is written again.
+
+## 1.28.2 — 2026-12-26
+
+- Stopping or reloading the plugin now closes every rails menu a player has open, including the station menu and the station picker, so no icon can be taken out of a menu that no longer answers clicks.
+- `/rails` from the console now answers in the server's language instead of a bare English line.
+
 ## 1.28.1 — 2026-12-22
 
 - config.yml: every setting now has a short explanation in plain English, which the config editor (/vadmin config) shows as well. No setting, default or behaviour changed, and an existing config.yml is kept as it is.

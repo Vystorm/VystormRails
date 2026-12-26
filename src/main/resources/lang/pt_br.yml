@@ -397,3 +397,4 @@ rail-kept-carts-desc: "No máximo esta quantidade de carrinhos ou trens de linha
 panel-dest-none: "Nenhum destino definido"
 panel-zoom-option: "1 casa = {scale} blocos"
 panel-favorites: "Favoritos"
+console-help: "<gray>Use /rails help para ver a lista de comandos."

@@ -1,6 +1,5 @@
 package at.esoren.vystormrails.fares;
 
-import at.esoren.vystormrails.config.YamlCheck;
 import Vystorm.vystorm_core._coreMethods.dataStorage.AtomicFilesInterface;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -27,9 +26,13 @@ public final class Fares {
     private final Map<UUID, Long> tickets = new HashMap<>();
 
     private final AtomicFilesInterface files;
-    /** Internal, not API. @param files Core's file part, {@code api.data().files()} */
-    public Fares(Path file, AtomicFilesInterface files) {
-        this(file, files, YamlCheck.loadData(file, java.util.logging.Logger.getLogger("VystormRails")));
+    /**
+     * Internal, not API. A fares.yml with a YAML error is copied aside first and read as empty.
+     * @param files Core's file part, {@code api.data().files()}
+     * @param yaml Core's YAML part, {@code api.data().yaml()}
+     */
+    public Fares(Path file, AtomicFilesInterface files, Vystorm.vystorm_core.config.YamlFilesInterface yaml) {
+        this(file, files, yaml.loadData(file.toFile(), java.util.logging.Logger.getLogger("VystormRails")));
     }
 
     private Fares(Path file, AtomicFilesInterface files, YamlConfiguration y) {
@@ -78,7 +81,7 @@ public final class Fares {
             }
             return new Fares(file, storage, yaml);
         }
-        return new Fares(file, storage);
+        return new Fares(file, storage, new YamlConfiguration());
     }
 
     static String key(String station) { return station == null ? "" : station.strip().toLowerCase(Locale.ROOT).replace('.', '_'); }

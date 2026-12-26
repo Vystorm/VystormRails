@@ -398,3 +398,4 @@ rail-kept-carts-desc: "Au plus ce nombre de wagonnets ou de trains de ligne (1â€
 panel-dest-none: "Aucune destination"
 panel-zoom-option: "1 case = {scale} blocs"
 panel-favorites: "Favoris"
+console-help: "<gray>Utilise /rails help pour la liste des commandes."

@@ -397,3 +397,4 @@ rail-kept-carts-desc: "最多这么多线路矿车或列车（1–128）保持�
 panel-dest-none: "未设置目的地"
 panel-zoom-option: "1 格 = {scale} 个方块"
 panel-favorites: "收藏"
+console-help: "<gray>使用 /rails help 查看命令列表。"

@@ -397,3 +397,4 @@ rail-kept-carts-desc: "At most this many carts or trains on lines (1–128) keep
 panel-dest-none: "No destination set"
 panel-zoom-option: "1 field = {scale} blocks"
 panel-favorites: "Favorites"
+console-help: "<gray>Use /rails help for the list of commands."

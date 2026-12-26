@@ -27,6 +27,8 @@ class BrokenFilesTest {
     static final String BROKEN = "speed:\n  cap: 1.5\n  default: 0.4\n broken here\nsign-header: \"[rails]\"\n";
 
     @TempDir Path folder;
+    /** Core's YAML part (0.91.0): reads config.yml strictly and keeps config.last-good.yml. */
+    final Vystorm.vystorm_core.config.YamlFilesInterface yaml = spy(new Vystorm.vystorm_core.config.YamlFilesInterface() {});
     final List<LogRecord> logged = new ArrayList<>();
 
     /** YamlConfiguration.loadConfiguration without a server: a parse error leaves an empty config (Bukkit only logs it). */
@@ -63,21 +65,23 @@ class BrokenFilesTest {
         RailsPlugin plugin = plugin();
         for (boolean reload : new boolean[]{false, true}) {
             logged.clear();
-            assertNotNull(RailsConfig.readConfig(plugin.owner, reload));
+            assertNotNull(RailsConfig.readConfig(yaml, plugin.owner, reload));
             assertArrayEquals(before, Files.readAllBytes(file), "config.yml was changed (reload=" + reload + ")");
             assertEquals(1, logged.stream().filter(r -> r.getLevel() == Level.SEVERE).count());
             assertTrue(logged.getFirst().getMessage().contains("line 4, column"), logged.getFirst().getMessage());
         }
         verify(plugin.owner, never()).saveConfig();
+        verify(yaml).safeReload(plugin.owner, true);    // the start may fall back to config.last-good.yml
+        verify(yaml).safeReload(plugin.owner, false);   // a reload over a broken file keeps the settings in use
     }
 
     @Test void restartUsesLastGoodSettingsUntilOwnerRepairsFile() throws Exception {
         Path file = folder.resolve("config.yml");
         Files.writeString(file, "signs: {enabled: false}");
-        assertNull(RailsConfig.readConfig(plugin().owner, false));
+        assertNull(RailsConfig.readConfig(yaml, plugin().owner, false));
         Files.writeString(file, BROKEN);
         RailsPlugin restarted = plugin();
-        assertNotNull(RailsConfig.readConfig(restarted.owner, false));
+        assertNotNull(RailsConfig.readConfig(yaml, restarted.owner, false));
         assertFalse(restarted.owner.getConfig().getBoolean("signs.enabled", true));
         assertEquals(BROKEN, Files.readString(file));
     }
@@ -85,7 +89,7 @@ class BrokenFilesTest {
     @Test void givenValidConfigWithoutFavoritesLimit_whenRead_thenTheDefaultIsStillAdded() throws Exception {
         Path file = folder.resolve("config.yml");
         Files.writeString(file, "sign-header: \"[rails]\"\n", StandardCharsets.UTF_8);
-        assertNull(RailsConfig.readConfig(plugin().owner, false));
+        assertNull(RailsConfig.readConfig(yaml, plugin().owner, false));
         assertEquals(18, YamlConfiguration.loadConfiguration(file.toFile()).getInt("favorites.max-per-world"));
     }
 
@@ -100,7 +104,7 @@ class BrokenFilesTest {
         assertTrue(problem.startsWith("line 4, column "), problem);
         assertEquals(7, get(plugin, "favoritesLimit"), "the last good settings stay active");
         verify(plugin.owner, never()).reloadConfig();
-        for (String code : List.of("en", "de", "fr", "it", "pt_br", "ru", "zh_cn"))
+        for (String code : List.of("en", "de", "fr", "es", "it", "pt_br", "ru", "zh_cn"))
             assertTrue(YamlConfiguration.loadConfiguration(new File("src/main/resources/lang/" + code + ".yml")).getString("config-error", "").contains("{problem}"), code);
     }
 
@@ -108,7 +112,7 @@ class BrokenFilesTest {
         Path file = folder.resolve("fares.yml");
         Files.writeString(file, BROKEN, StandardCharsets.UTF_8);
         byte[] before = Files.readAllBytes(file);
-        Fares fares = new Fares(file, AtomicFilesInterface.DEFAULT);
+        Fares fares = new Fares(file, AtomicFilesInterface.DEFAULT, yaml);
         assertArrayEquals(before, Files.readAllBytes(file), "loading alone changes nothing");
         fares.set("central", 5);
         try (Stream<Path> files = Files.list(folder)) {

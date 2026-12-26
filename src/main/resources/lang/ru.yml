@@ -399,3 +399,4 @@ rail-kept-carts-desc: "Не больше стольких вагонеток и�
 panel-dest-none: "Пункт назначения не выбран"
 panel-zoom-option: "1 клетка = {scale} блоков"
 panel-favorites: "Избранное"
+console-help: "<gray>Список команд: /rails help."

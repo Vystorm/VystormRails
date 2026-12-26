@@ -55,7 +55,7 @@ class LangFilesTest {
 
     @Test void timetableHelpLocalizesArgumentsAndStatesTheRequiredPermissionInEveryLanguage() throws Exception {
         var labels = java.util.Map.of("en", new String[]{"ACTION", "STATION"}, "de", new String[]{"AKTION", "BAHNHOF"},
-                "fr", new String[]{"ACTION", "GARE"}, "pt_br", new String[]{"AÇÃO", "ESTAÇÃO"},
+                "fr", new String[]{"ACTION", "GARE"}, "es", new String[]{"ACCIÓN", "ESTACIÓN"}, "pt_br", new String[]{"AÇÃO", "ESTAÇÃO"},
                 "it", new String[]{"AZIONE", "STAZIONE"}, "ru", new String[]{"ДЕЙСТВИЕ", "СТАНЦИЯ"},
                 "zh_cn", new String[]{"操作", "车站"});
         for (var entry : labels.entrySet()) {

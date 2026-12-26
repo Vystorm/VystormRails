@@ -208,11 +208,13 @@ public class BugFixTest {
         var inventory = mock(org.bukkit.inventory.Inventory.class);
         when(player.getOpenInventory()).thenReturn(view); when(view.getTopInventory()).thenReturn(inventory);
         try (var configEditor = mockStatic(Vystorm.vystorm_core._uiMethods.settings.ConfigEditor.class)) {
-            for (var holder : List.of(mock(NetworkMenu.class), mock(FavoritesMenu.class))) {
+            for (var holder : List.<org.bukkit.inventory.InventoryHolder>of(mock(NetworkMenu.class), mock(FavoritesMenu.class),
+                    mock(at.esoren.vystormrails.menu.StationMenu.class), mock(at.esoren.vystormrails.menu.StationPicker.class),
+                    mock(org.bukkit.block.Chest.class))) {
                 when(inventory.getHolder()).thenReturn(holder);
                 plugin.onDisable();
             }
         }
-        verify(player, times(2)).closeInventory();
+        verify(player, times(4)).closeInventory();   // every rails menu, not a chest of the world
     }
 }

@@ -2,7 +2,6 @@ package at.esoren.vystormrails;
 
 
 import at.esoren.vystormrails.config.ConfigNumbers;
-import at.esoren.vystormrails.config.YamlCheck;
 import at.esoren.vystormrails.command.RailsCommand;
 import at.esoren.vystormrails.fares.Fares;
 import at.esoren.vystormrails.lines.TrainLines;
@@ -52,8 +51,10 @@ final class RailsConfig {
      * Start and reload read config.yml through here. A file with a YAML error is never saved over: it is reported and
      * left as it is (jar defaults at start, the last good settings on a reload). Returns the problem or null.
      */
-    static String readConfig(org.bukkit.plugin.java.JavaPlugin plugin, boolean reload) {
-        String problem = YamlCheck.readConfig(plugin, reload);
+    static String readConfig(Vystorm.vystorm_core.config.YamlFilesInterface yaml, org.bukkit.plugin.java.JavaPlugin plugin, boolean reload) {
+        // every good read keeps config.last-good.yml; only the start falls back to it, a reload keeps the settings in use
+        boolean keepLastGood = !reload || yaml.problem(new java.io.File(plugin.getDataFolder(), "config.yml")) == null;
+        String problem = yaml.safeReload(plugin, keepLastGood);
         if (problem == null && !plugin.getConfig().contains("favorites.max-per-world", true)) {
             plugin.getConfig().set("favorites.max-per-world", 18);
             plugin.saveConfig();
@@ -90,8 +91,23 @@ final class RailsConfig {
         Path file = rails.getDataFolder().toPath().resolve("fares.yml");
         try { rails.fares = Fares.open(file, rails.core.data().files()); }
         catch (IOException | RuntimeException invalid) {
-            if (Files.isRegularFile(file)) YamlCheck.backup(file, rails.getLogger(), invalid.toString());
+            if (Files.isRegularFile(file)) copyAside(file, invalid.toString());
             rails.getLogger().severe("Fare sales and edits paused. Repair " + file.getFileName() + " and run /rails reload: " + invalid);
+        }
+    }
+
+    /**
+     * Keeps a copy of a fares.yml that could not be opened, for any reason (Core's copy covers YAML errors only), as
+     * {@code <name>.broken-<time>-<id>} next to it before a later save may replace it.
+     */
+    private void copyAside(Path file, String problem) {
+        Path copy = file.resolveSibling(file.getFileName() + ".broken-" + java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS"))
+                + "-" + UUID.randomUUID());
+        try {
+            Files.copy(file, copy, java.nio.file.StandardCopyOption.COPY_ATTRIBUTES);
+            rails.getLogger().severe(file.getFileName() + " could not be loaded: " + problem + ". Recovery copy: " + copy.getFileName());
+        } catch (IOException failure) {
+            rails.getLogger().severe(file.getFileName() + " has a YAML error at " + problem + " and could not be copied (" + failure.getMessage() + ").");
         }
     }
 
@@ -111,7 +127,7 @@ final class RailsConfig {
         if (rails.lines != null) try { rails.lines.reloadSuspended(); }
         catch (Exception failure) { rails.getLogger().severe("Cannot reload suspended timetable: " + failure); }
         Path riders = folder.resolve("riders.yml");
-        if (rails.rides != null && rails.rides.problem() != null && Files.isRegularFile(riders) && YamlCheck.problem(riders.toFile()) == null) {
+        if (rails.rides != null && rails.rides.problem() != null && Files.isRegularFile(riders) && rails.core.data().yaml().problem(riders.toFile()) == null) {
             rails.rides = new RideCounts(riders, rails.core.data().files());
             if (rails.rides.problem() == null) rails.getLogger().info("Rider ledger restored. Counting resumed.");
         }
@@ -131,7 +147,7 @@ final class RailsConfig {
 
     String load() {
         List<Boolean> listed = RailsCommand.listing(rails.getConfig());
-        String problem = readConfig(rails.owner, rails.configLoaded);
+        String problem = readConfig(rails.core.data().yaml(), rails.owner, rails.configLoaded);
         if (problem != null && rails.configLoaded) return problem;
         if (rails.core != null && rails.getConfig().getBoolean("fares.enabled", true) && rails.economy() == null)
             rails.getLogger().info("Station fares are inactive until a Vault economy is available.");

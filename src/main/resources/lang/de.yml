@@ -397,3 +397,4 @@ rail-kept-carts-desc: "Höchstens so viele Loren oder Züge auf Linien (1–128)
 panel-dest-none: "Kein Ziel gesetzt"
 panel-zoom-option: "1 Feld = {scale} Blöcke"
 panel-favorites: "Favoriten"
+console-help: "<gray>Mit /rails help siehst du alle Befehle."

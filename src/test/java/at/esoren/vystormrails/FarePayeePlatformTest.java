@@ -30,7 +30,7 @@ class FarePayeePlatformTest {
     @Test
     void givenAPayee_whenARiderPaysAFare_thenThePayeeIsLookedUpThroughCoreAndPaid(@TempDir Path dir) throws Exception {
         RailsPlugin plugin = mock(RailsPlugin.class, CALLS_REAL_METHODS);
-        Fares fares = new Fares(dir.resolve("fares.yml"), Vystorm.vystorm_core._coreMethods.dataStorage.AtomicFilesInterface.DEFAULT);
+        Fares fares = new Fares(dir.resolve("fares.yml"), Vystorm.vystorm_core._coreMethods.dataStorage.AtomicFilesInterface.DEFAULT, Vystorm.vystorm_core.config.YamlFilesInterface.DEFAULT);
         fares.set("Central", 3);
         YamlConfiguration config = new YamlConfiguration();
         config.set("fares.payee", "Owner");
@@ -77,7 +77,7 @@ class FarePayeePlatformTest {
 
     @Test void ticketExtensionQuotesExpiryAndChargesOnlyOnConfirmation(@TempDir Path dir) throws Exception {
         RailsPlugin plugin = mock(RailsPlugin.class, CALLS_REAL_METHODS);
-        Fares fares = new Fares(dir.resolve("fares.yml"), Vystorm.vystorm_core._coreMethods.dataStorage.AtomicFilesInterface.DEFAULT);
+        Fares fares = new Fares(dir.resolve("fares.yml"), Vystorm.vystorm_core._coreMethods.dataStorage.AtomicFilesInterface.DEFAULT, Vystorm.vystorm_core.config.YamlFilesInterface.DEFAULT);
         Player rider = mock(Player.class);
         UUID id = UUID.randomUUID();
         when(rider.getUniqueId()).thenReturn(id);

@@ -21,7 +21,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 /** The rankings rails:distance and rails:trips (1.22.0, Core 0.67.0) and the store riders.yml. */
 class RailsRankingsTest {
-    private static final List<String> LANGUAGES = List.of("en", "de", "fr", "it", "pt_br", "ru", "zh_cn");
+    private static final List<String> LANGUAGES = List.of("en", "de", "fr", "es", "it", "pt_br", "ru", "zh_cn");
     private static final UUID ALEX = UUID.fromString("00000000-0000-0000-0000-00000000000a");
     private static final UUID SAM = UUID.fromString("00000000-0000-0000-0000-00000000000b");
     private static final UUID KIM = UUID.fromString("00000000-0000-0000-0000-00000000000c");
