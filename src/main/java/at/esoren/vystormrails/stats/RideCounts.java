@@ -18,7 +18,7 @@ import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 
 /**
- * Per player the last known name, the blocks ridden in a minecart and the rides (1.22.0, for the rankings
+ * Per player the last known name, the blocks ridden in a minecart with a destination or on a line, and the rides (1.22.0, for the rankings
  * {@code rails:distance} and {@code rails:trips}), kept in {@code riders.yml}. A ride counts once the player has ridden
  * {@link #RIDE_BLOCKS} blocks in one go; it ends when he leaves the cart. Counting starts with 1.22.0; older versions do
  * not read the file. A change only marks the store as changed: the plugin writes it at most once a minute off the
@@ -99,14 +99,16 @@ public final class RideCounts {
 
     /**
      * The player's cart moved {@code blocks} blocks. Steps longer than {@link #MAX_STEP} and anything that is not a
-     * finite positive number are ignored. True when this step completed a ride.
+     * finite positive number are ignored. The distance grows only when {@code routed} (the cart has a destination or
+     * runs on a line), so a loop ridden without a destination does not fill {@code rails:distance}; every step counts
+     * towards the ride. True when this step completed a ride.
      * Internal, not API.
      */
-    public synchronized boolean moved(UUID player, String name, double blocks) {
+    public synchronized boolean moved(UUID player, String name, double blocks, boolean routed) {
         if (player == null || problem != null || !Double.isFinite(blocks) || blocks <= 0 || blocks > MAX_STEP) return false;
         Rider rider = riders.computeIfAbsent(player, id -> new Rider(name));
         if (name != null && !name.isBlank()) rider.name = name;
-        rider.distance += blocks;
+        if (routed) rider.distance += blocks;
         boolean counted = false;
         double ride = rides.getOrDefault(player, 0.0);
         if (!Double.isNaN(ride)) {
@@ -114,8 +116,10 @@ public final class RideCounts {
             if (ride >= RIDE_BLOCKS) { rider.trips++; ride = Double.NaN; counted = true; }
             rides.put(player, ride);
         }
-        dirty = true;
-        version++;
+        if (routed || counted) {
+            dirty = true;
+            version++;
+        }
         return counted;
     }
 

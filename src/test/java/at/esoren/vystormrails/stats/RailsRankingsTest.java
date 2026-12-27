@@ -21,7 +21,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 /** The rankings rails:distance and rails:trips (1.22.0, Core 0.67.0) and the store riders.yml. */
 class RailsRankingsTest {
-    private static final List<String> LANGUAGES = List.of("en", "de", "fr", "es", "it", "pt_br", "ru", "zh_cn");
+    private static final List<String> LANGUAGES = List.of("en", "de", "fr", "es", "it", "pt_br", "ru", "zh_cn", "nl", "pl", "id", "ja", "ko", "tr", "vi", "el");
     private static final UUID ALEX = UUID.fromString("00000000-0000-0000-0000-00000000000a");
     private static final UUID SAM = UUID.fromString("00000000-0000-0000-0000-00000000000b");
     private static final UUID KIM = UUID.fromString("00000000-0000-0000-0000-00000000000c");
@@ -32,7 +32,7 @@ class RailsRankingsTest {
 
     private static void ride(RideCounts rides, UUID player, String name, double blocks) {
         rides.start(player);
-        for (double left = blocks; left > 0; left -= 0.5) rides.moved(player, name, Math.min(0.5, left));
+        for (double left = blocks; left > 0; left -= 0.5) rides.moved(player, name, Math.min(0.5, left), true);
         rides.end(player);
     }
 
@@ -78,32 +78,44 @@ class RailsRankingsTest {
     }
 
     @Test void givenTeleportJumpsAndNonsense_whenMoved_thenIgnored() {
-        assertFalse(rides.moved(KIM, "Kim", 50));
-        assertFalse(rides.moved(KIM, "Kim", Double.NaN));
-        assertFalse(rides.moved(KIM, "Kim", -3));
+        assertFalse(rides.moved(KIM, "Kim", 50, true));
+        assertFalse(rides.moved(KIM, "Kim", Double.NaN, true));
+        assertFalse(rides.moved(KIM, "Kim", -3, true));
         assertEquals(10.0, rides.distance(KIM), 1e-9);
     }
 
     @Test void givenOneRide_whenItPassesSixteenBlocks_thenItCountsOnceAndANewRideCountsAgain() {
         rides.start(KIM);
         int counted = 0;
-        for (int i = 0; i < 100; i++) if (rides.moved(KIM, "Kim", 1)) counted++;
+        for (int i = 0; i < 100; i++) if (rides.moved(KIM, "Kim", 1, true)) counted++;
         assertEquals(1, counted);
         rides.end(KIM);
         rides.start(KIM);
-        for (int i = 0; i < 16; i++) rides.moved(KIM, "Kim", 1);
+        for (int i = 0; i < 16; i++) rides.moved(KIM, "Kim", 1, true);
+        assertEquals(2, rides.trips(KIM));
+    }
+
+    @Test void givenACartWithoutDestinationOrLine_whenRidden_thenTheRideCountsButNotTheDistance() {
+        rides.start(KIM);
+        for (int i = 0; i < 200; i++) rides.moved(KIM, "Kim", 1, false);   // an AFK loop without destination
+        rides.end(KIM);
+        assertEquals(10.0, rides.distance(KIM), 1e-9, "blocks without destination or line add no distance");
+        assertEquals(1, rides.trips(KIM), "the ride itself still counts");
+        rides.start(KIM);
+        for (int i = 0; i < 20; i++) rides.moved(KIM, "Kim", 1, true);    // the same rider with a destination
+        assertEquals(30.0, rides.distance(KIM), 1e-9);
         assertEquals(2, rides.trips(KIM));
     }
 
     @Test void givenRides_whenCounted_thenTheFileIsNotWrittenPerMoveAndAnOlderSnapshotNeverWins() throws Exception {
         String before = Files.readString(dir.resolve("riders.yml"), StandardCharsets.UTF_8);
         assertNull(rides.takeChanges(), "nothing changed since the restart");
-        rides.moved(SAM, "Sam", 1);
-        rides.moved(SAM, "Sam", 1);
+        rides.moved(SAM, "Sam", 1, true);
+        rides.moved(SAM, "Sam", 1, true);
         assertEquals(before, Files.readString(dir.resolve("riders.yml"), StandardCharsets.UTF_8));
         RideCounts.Snapshot older = rides.takeChanges();
         assertNull(rides.takeChanges(), "one write for many moves");
-        rides.moved(SAM, "Sam", 1);
+        rides.moved(SAM, "Sam", 1, true);
         rides.write(rides.takeChanges());
         rides.write(older);
         assertEquals(303.0, new RideCounts(dir.resolve("riders.yml"), AtomicFilesInterface.DEFAULT).distance(SAM), 1e-9);
@@ -136,7 +148,7 @@ class RailsRankingsTest {
         Files.writeString(file, "players: [unclosed", StandardCharsets.UTF_8);
         RideCounts store = new RideCounts(file, AtomicFilesInterface.DEFAULT);
         assertNotNull(store.problem());
-        assertFalse(store.moved(ALEX, "Alex", 1) || store.distance(ALEX) > 0);
+        assertFalse(store.moved(ALEX, "Alex", 1, true) || store.distance(ALEX) > 0);
         assertNull(store.takeChanges());
         try (var listing = Files.list(file.getParent())) { assertEquals(1, listing.count(), "the broken file is kept"); }
     }

@@ -1,0 +1,17 @@
+title: 'Đường ray'
+permission: vystormrails.use
+pages:
+  - title: 'Mạng đường ray của bạn'
+    gif: "tutorial/network.gif"
+    text: |
+      /rails hoặc menu (/vmenu → Thế giới) hiện bản đồ mạng với các ga và xe mỏ của bạn.
+      Gõ /rails help để xem mọi lệnh.
+  - title: 'Đi đến điểm đến'
+    gif: "tutorial/travel.gif"
+    text: |
+      Ngồi vào xe mỏ và dùng /rails dest STATION. Ghi đổi hướng tự lái bạn. Lưu ga bằng /rails favorite.
+  - title: 'Khối xe mỏ'
+    gif: "tutorial/blocks.gif"
+    text: |
+      Các khối dưới đường ray thay đổi chuyến đi: khối vàng và kim cương làm bạn nhanh hơn, cát linh hồn làm chậm. /rails blocks liệt kê tất cả.
+      Gõ /rails help để xem mọi lệnh.

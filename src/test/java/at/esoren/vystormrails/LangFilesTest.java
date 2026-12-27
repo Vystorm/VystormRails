@@ -1,5 +1,6 @@
 package at.esoren.vystormrails;
 
+import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
@@ -54,10 +55,17 @@ class LangFilesTest {
     }
 
     @Test void timetableHelpLocalizesArgumentsAndStatesTheRequiredPermissionInEveryLanguage() throws Exception {
-        var labels = java.util.Map.of("en", new String[]{"ACTION", "STATION"}, "de", new String[]{"AKTION", "BAHNHOF"},
-                "fr", new String[]{"ACTION", "GARE"}, "es", new String[]{"ACCIÓN", "ESTACIÓN"}, "pt_br", new String[]{"AÇÃO", "ESTAÇÃO"},
-                "it", new String[]{"AZIONE", "STAZIONE"}, "ru", new String[]{"ДЕЙСТВИЕ", "СТАНЦИЯ"},
-                "zh_cn", new String[]{"操作", "车站"});
+        var labels = new java.util.LinkedHashMap<String, String[]>();
+        labels.put("en", new String[]{"ACTION", "STATION"});
+        labels.put("de", new String[]{"AKTION", "BAHNHOF"});
+        labels.put("fr", new String[]{"ACTION", "GARE"});
+        labels.put("es", new String[]{"ACCIÓN", "ESTACIÓN"});
+        labels.put("pt_br", new String[]{"AÇÃO", "ESTAÇÃO"});
+        labels.put("it", new String[]{"AZIONE", "STAZIONE"});
+        labels.put("ru", new String[]{"ДЕЙСТВИЕ", "СТАНЦИЯ"});
+        labels.put("zh_cn", new String[]{"操作", "车站"});
+        // The new languages keep the English argument names, as the command rules require.
+        for (String code : List.of("nl", "pl", "id", "ja", "ko", "tr", "vi", "el")) labels.put(code, new String[]{"ACTION", "STATION"});
         for (var entry : labels.entrySet()) {
             var yaml = load(entry.getKey() + ".yml");
             assertEquals(entry.getValue()[0], yaml.getString("commands.rails.sub.line.args.action"), entry.getKey());

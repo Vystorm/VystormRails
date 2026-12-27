@@ -300,7 +300,7 @@ config-error: "<red>config.yml 未加载：YAML 错误位于 {problem}。文件�
 rankings:
   distance:
     label: "矿车行驶距离"
-    description: "玩家乘坐矿车行驶的方块数"
+    description: "乘坐有目的地或在线路上运行的矿车行驶的方块数"
   trips:
     label: "矿车乘车次数"
     description: "至少 16 格的矿车乘车次数"

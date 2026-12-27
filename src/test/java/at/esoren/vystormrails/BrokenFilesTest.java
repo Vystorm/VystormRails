@@ -104,7 +104,7 @@ class BrokenFilesTest {
         assertTrue(problem.startsWith("line 4, column "), problem);
         assertEquals(7, get(plugin, "favoritesLimit"), "the last good settings stay active");
         verify(plugin.owner, never()).reloadConfig();
-        for (String code : List.of("en", "de", "fr", "es", "it", "pt_br", "ru", "zh_cn"))
+        for (String code : List.of("en", "de", "fr", "es", "it", "pt_br", "ru", "zh_cn", "nl", "pl", "id", "ja", "ko", "tr", "vi", "el"))
             assertTrue(YamlConfiguration.loadConfiguration(new File("src/main/resources/lang/" + code + ".yml")).getString("config-error", "").contains("{problem}"), code);
     }
 

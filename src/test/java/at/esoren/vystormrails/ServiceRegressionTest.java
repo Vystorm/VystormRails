@@ -71,6 +71,7 @@ class ServiceRegressionTest {
         assertEquals(8, Fares.open(file, AtomicFilesInterface.DEFAULT).fare("Pier"));
     }
 
+    /** A known payee whose deposit failed: the paid fare is kept on file so staff can pay it out by hand. */
     @Test void outstandingDepositCanBeReconciled(@TempDir Path folder) throws Exception {
         var fares = Fares.open(folder.resolve("fares.yml"), AtomicFilesInterface.DEFAULT);
         var rider = java.util.UUID.randomUUID();
@@ -440,6 +441,7 @@ class ServiceRegressionTest {
         field(plugin, "flags", flags);
         field(plugin, "lang", lang);
         doReturn(true).when(plugin).faresEnabled();
+        doReturn(new YamlConfiguration()).when(plugin).getConfig();   // no fares.payee: fares leave the economy
         var types = new Class<?>[]{Player.class, Minecart.class, String.class, long.class};
         call(new FareDesk(plugin), "previewFare", types, player, cart, "Pier", expiry - 1);
         verify(lang, never()).send(player, "fare-preview", "fare", "5 coins");
@@ -495,7 +497,7 @@ class ServiceRegressionTest {
     }
 
     @Test void signHelpListsAcceptedActionsInEveryLanguage() {
-        for (String code : List.of("de","en","fr","es","it","pt_br","ru","zh_cn")) {
+        for (String code : List.of("de","en","fr","es","it","pt_br","ru","zh_cn","nl","pl","id","ja","ko","tr","vi","el")) {
             var lang = YamlConfiguration.loadConfiguration(Path.of("src/main/resources/lang", code + ".yml").toFile());
             for (String action : List.of("station","speed","dest","switch","collect","freight"))
                 assertTrue(lang.getString("sign-invalid").contains(action), code + " " + action);

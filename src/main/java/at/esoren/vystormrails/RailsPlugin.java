@@ -168,6 +168,8 @@ public final class RailsPlugin implements Listener {
     /** 1.27.0: wait while the next platform is taken ({@code stations.wait-for-free-platform}), announce the next stop of a line. */
     boolean waitForPlatform = true, announceNextStop = true;
     long platformWaitMillis = 60_000;
+    /** When the console was last told that fares.payee is unknown (0 = never); FareDesk warns at most once an hour. */
+    volatile long unknownPayeeWarned;
     /** Carts whose stop is over but whose next platform is taken: cart -> {packed target platform, wait start}. */
     final Map<UUID, long[]> platformWaits = new java.util.concurrent.ConcurrentHashMap<>();
     /** 1.27.0: when each riding player got into his cart, for the trip_time placeholder. */
@@ -417,14 +419,20 @@ public final class RailsPlugin implements Listener {
         RailsPlaceholders.rankings(core.placeholders(), owner, has, !rankingsOff, rides, lang, getLogger());
     }
 
-    /** Blocks ridden by every player in a moving minecart (VehicleMoveEvent: one step per tick). */
+    /**
+     * Blocks ridden by every player in a moving minecart (VehicleMoveEvent: one step per tick). The distance counts
+     * only while the cart has a destination or runs on a line (an AFK loop fills no ranking); rides always count.
+     */
     void countRide(Minecart cart, Location from, Location to) {
         if (rankingsOff || rides == null || !(cart instanceof RideableMinecart) || from.getWorld() != to.getWorld()) return;
         List<Entity> passengers = cart.getPassengers();
         if (passengers.isEmpty()) return;
         double dx = to.getX() - from.getX(), dy = to.getY() - from.getY(), dz = to.getZ() - from.getZ();
         double blocks = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        for (Entity rider : passengers) if (rider instanceof Player player) rides.moved(player.getUniqueId(), player.getName(), blocks);
+        Destinations destinations = new Destinations(this);
+        String destination = destinations.destination(cart);
+        boolean routed = (destination != null && !destination.isBlank()) || destinations.scheduledTrain(cart);
+        for (Entity rider : passengers) if (rider instanceof Player player) rides.moved(player.getUniqueId(), player.getName(), blocks, routed);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)

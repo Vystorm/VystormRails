@@ -1,0 +1,17 @@
+title: 'レール'
+permission: vystormrails.use
+pages:
+  - title: 'あなたのレール網'
+    gif: "tutorial/network.gif"
+    text: |
+      /railsかメニュー(/vmenu → ワールド)で、駅と自分のトロッコを載せた路線図が開きます。
+      コマンド一覧は/rails helpで確認できます。
+  - title: '目的地へ移動'
+    gif: "tutorial/travel.gif"
+    text: |
+      トロッコに乗って/rails dest STATIONを使います。分岐が自動で誘導します。駅は/rails favoriteで保存できます。
+  - title: 'トロッコ用ブロック'
+    gif: "tutorial/blocks.gif"
+    text: |
+      レールの下のブロックで走りが変わります。金とダイヤのブロックは加速し、ソウルサンドは減速します。/rails blocksで一覧を確認できます。
+      コマンド一覧は/rails helpで確認できます。

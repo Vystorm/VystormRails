@@ -1,0 +1,17 @@
+title: 'Raylar'
+permission: vystormrails.use
+pages:
+  - title: 'Ray ağın'
+    gif: "tutorial/network.gif"
+    text: |
+      /rails ya da menü (/vmenu → Dünya) istasyonları ve vagonunu gösteren ağ haritasını açar.
+      Tüm komutları görmek için /rails help yaz.
+  - title: 'Bir hedefe seyahat'
+    gif: "tutorial/travel.gif"
+    text: |
+      Bir vagona bin ve /rails dest STATION kullan. Makaslar seni otomatik yönlendirir. İstasyonları /rails favorite ile kaydet.
+  - title: 'Vagon blokları'
+    gif: "tutorial/blocks.gif"
+    text: |
+      Rayların altındaki bloklar yolculuğu değiştirir: altın ve elmas bloklar hızlandırır, ruh kumu yavaşlatır. /rails blocks hepsini listeler.
+      Tüm komutları görmek için /rails help yaz.

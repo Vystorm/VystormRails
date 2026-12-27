@@ -28,7 +28,7 @@ final class FareDesk {
         if (!rails.faresEnabled()) return;
         double price = rails.fares.fare(RailsPlugin.worldId(cart), station);
         var vault = rails.economy();
-        if (price <= 0 || vault == null) return;
+        if (price <= 0 || vault == null || payeeUnknown()) return;   // no fare is charged without a known payee
         if (player.hasPermission("vystormrails.fare.free") || !rails.flags.allowed(FARES, player, cart.getLocation())) return;
         long now = System.currentTimeMillis(), expiry = rails.fares.ticket(player.getUniqueId(), now);
         if (expiry > now) showExpiry(player, expiry, now);
@@ -46,21 +46,22 @@ final class FareDesk {
         var economy = rails.economy();
         if (economy == null) return;
         long now = System.currentTimeMillis();
-        String payee = rails.getConfig().getString("fares.payee", "");
+        String payee = payee();
+        // Core's platform part: Bukkit.getOfflinePlayerIfCached is Paper API, Spigot has no such method
+        org.bukkit.OfflinePlayer to = payee.isEmpty() ? null : rails.core.compat().platform().getOfflinePlayerIfCached(payee);
         for (Entity rider : List.copyOf(cart.getPassengers())) {
             if (!(rider instanceof Player player) || player.hasPermission("vystormrails.fare.free")) continue;
             if (rails.fares.ticket(player.getUniqueId(), now) > 0 || !rails.flags.allowed(FARES, player, cart.getLocation())) continue;
+            if (!payee.isEmpty() && to == null) { warnUnknownPayee(payee); continue; }   // nobody could be paid: the ride stays free
             if (!economy.has(player, fare) || !economy.withdraw(player, fare).successful()) {
                 cart.removePassenger(player);
                 rails.lang.send(player, "fare.unpaid", "station", station, "fare", economy.format(fare), "ticket", economy.format(dayTicketPrice()));
                 continue;
             }
-            if (payee != null && !payee.isBlank()) {
-                // Core's platform part: Bukkit.getOfflinePlayerIfCached is Paper API, Spigot has no such method
-                org.bukkit.OfflinePlayer to = rails.core.compat().platform().getOfflinePlayerIfCached(payee.strip());
+            if (to != null) {
                 boolean deposited = false;
                 try {
-                    var result = to == null ? null : economy.deposit(to, fare);
+                    var result = economy.deposit(to, fare);
                     deposited = result != null && result.successful();
                 } catch (RuntimeException failure) {
                     java.util.logging.Logger.getLogger("VystormRails").warning("Fare deposit failed: " + failure);
@@ -75,6 +76,27 @@ final class FareDesk {
             new Speedometer(rails).pauseSpeedometer(player);
             rails.core.compat().platform().sendActionBar(player, rails.lang.component(player, "fare.paid", "fare", economy.format(fare), "station", station));
         }
+    }
+
+    /** fares.payee without surrounding spaces; empty when fares go to nobody. */
+    private String payee() {
+        String payee = rails.getConfig().getString("fares.payee", "");
+        return payee == null ? "" : payee.strip();
+    }
+
+    /** Whether fares.payee names somebody this server does not know: then no fare is charged. */
+    private boolean payeeUnknown() {
+        String payee = payee();
+        return !payee.isEmpty() && rails.core.compat().platform().getOfflinePlayerIfCached(payee) == null;
+    }
+
+    /** At most one console line per hour, not one per ride. */
+    private void warnUnknownPayee(String payee) {
+        long now = System.currentTimeMillis();
+        if (rails.unknownPayeeWarned != 0 && now - rails.unknownPayeeWarned < 3_600_000L) return;
+        rails.unknownPayeeWarned = now;
+        java.util.logging.Logger.getLogger("VystormRails").warning("Fare payee is unknown: " + payee
+                + ". Riders are not charged until this player has joined the server once, or fares.payee is changed.");
     }
 
     private double dayTicketPrice() { double p = rails.getConfig().getDouble("fares.day-ticket", 50); return Double.isFinite(p) ? Math.max(0, p) : 50; }

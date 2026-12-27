@@ -50,7 +50,7 @@ Definitions persist atomically in `lines.yml` (16 per owner, 128 total); the wor
 - **Riding:** speedometer, destination and distance to it in the action bar, a title on arrival at the destination station, mobs are pushed off the track, ridden carts pass through players, empty carts no longer pick up mobs.
 - **No clutter:** leaving or breaking your cart puts it straight back into your inventory.
 - **Vanilla stays vanilla:** powered rails launch, activator rails eject, hoppers load – Rails does not duplicate them.
-- Texts in seven languages: English, German, French, Italian, Brazilian Portuguese, Russian and Simplified Chinese (`lang/*.yml`). `config.yml` is editable in game with `/vadmin config`.
+- Texts in 16 languages: English, German, French, Spanish, Italian, Brazilian Portuguese, Russian, Simplified Chinese, Dutch, Polish, Indonesian, Japanese, Korean, Turkish, Vietnamese and Greek (`lang/*.yml`). `config.yml` is editable in game with `/vadmin config`.
 - Tested on Paper and Purpur 26.2, Paper 1.20.6, Spigot 26.2 and Folia 26.3. Plugin bytecode requires Java 21+; use the Java version required by your server (Java 25 for current Paper). Needs [Vystorm Core](https://www.spigotmc.org/resources/139848/) 0.91.0+ (free).
 
 ## Area flags
@@ -71,7 +71,7 @@ With Vystorm Core 0.74.0 or newer and Vystorm Protect, open **Plugins** in the P
 
 ## Feature switches (1.21.0)
 
-Every feature has its own on/off switch in `config.yml`, listed with a one-line description in all seven languages in `/vadmin features`. Changes apply at once; only `tutorial.enabled` needs a restart. Core adds new switches to an existing `config.yml` with their comments; a missing switch counts as on.
+Every feature has its own on/off switch in `config.yml`, listed with a one-line description in all eight languages in `/vadmin features`. Changes apply at once; only `tutorial.enabled` needs a restart. Core adds new switches to an existing `config.yml` with their comments; a missing switch counts as on.
 
 - New in 1.21.0: `speed-blocks.enabled`, one switch per cart block (`cart-blocks.slide|jump|bounce|shift|spin|elevator|float|signal.enabled`; the word `none` and empty lists keep their meaning), `signs.enabled`, `destinations.enabled`, `map.enabled`, `stations.enabled`, `favorites.enabled`, `lines.enabled`, `info.enabled` (`/rails info`, `/rails blocks`), `tutorial.enabled`.
 - New in 1.22.0: `rankings.enabled` (the rankings `rails:distance` and `rails:trips` and the counting for them, see below).
@@ -90,10 +90,10 @@ With Vystorm Core 0.67.0 or newer the plugin offers two rankings that Vystorm Bo
 
 | Source id | Counts |
 | --- | --- |
-| `rails:distance` | Blocks the player has ridden in a minecart, shown as `850 m` or `1.25 km` |
+| `rails:distance` | Blocks the player has ridden in a minecart with a destination or on a line, shown as `850 m` or `1.25 km` |
 | `rails:trips` | Minecart rides of at least 16 blocks; a ride ends when the player leaves the cart |
 
-Counting starts with 1.22.0. The counts and the players' last known names are kept in `plugins/VystormRails/riders.yml`, written at most once a minute and when the server stops; older versions of the plugin ignore the file. A jump of more than 8 blocks between two cart moves (a teleport) is not counted.
+Counting starts with 1.22.0. The counts and the players' last known names are kept in `plugins/VystormRails/riders.yml`, written at most once a minute and when the server stops; older versions of the plugin ignore the file. A jump of more than 8 blocks between two cart moves (a teleport) is not counted. Distance counts only while the cart has a destination (a destination sign, the station menu or a rider's chosen destination) or runs on a train line, so riding a loop without a destination fills no ranking; such a ride still counts for `rails:trips`.
 
 Placeholders (`<key>` is `distance` or `trips`, `<n>` is 1 to 100): `%vystorm_rails_top_<key>_<n>_name%`, `%vystorm_rails_top_<key>_<n>_value%`, `%vystorm_rails_top_<key>_<n>_raw%`, `%vystorm_rails_top_<key>_<n>_uuid%`, and for the viewer `%vystorm_rails_rank_<key>%` and `%vystorm_rails_value_<key>%`. Short form in Vystorm texts: `{rails:top_distance:1:name}`, `{rails:rank_trips}`. A board in Vystorm Boards:
 

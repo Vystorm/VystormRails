@@ -300,7 +300,7 @@ config-error: "<red>config.yml was not loaded: YAML error at {problem}. The file
 rankings:
   distance:
     label: "Distance by cart"
-    description: "Blocks the player has ridden in a minecart"
+    description: "Blocks ridden in a minecart with a destination or on a line"
   trips:
     label: "Cart rides"
     description: "Minecart rides of at least 16 blocks"

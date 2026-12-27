@@ -300,7 +300,7 @@ config-error: "<red>config.yml no se cargó: error YAML en {problem}. El archivo
 rankings:
   distance:
     label: "Distancia en vagoneta"
-    description: "Bloques que el jugador ha recorrido en vagoneta"
+    description: "Bloques recorridos en vagoneta con destino o en una línea"
   trips:
     label: "Viajes en vagoneta"
     description: "Viajes en vagoneta de al menos 16 bloques"

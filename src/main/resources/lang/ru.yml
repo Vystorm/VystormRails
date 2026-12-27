@@ -302,7 +302,7 @@ config-error: "<red>config.yml не загружен: ошибка YAML в {prob
 rankings:
   distance:
     label: "Путь в вагонетке"
-    description: "Блоки, которые игрок проехал в вагонетке"
+    description: "Блоки, пройденные в вагонетке с пунктом назначения или по линии"
   trips:
     label: "Поездки в вагонетке"
     description: "Поездки в вагонетке не короче 16 блоков"

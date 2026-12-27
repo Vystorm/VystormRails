@@ -1,0 +1,17 @@
+title: 'Rel'
+permission: vystormrails.use
+pages:
+  - title: 'Jaringan relmu'
+    gif: "tutorial/network.gif"
+    text: |
+      /rails atau menu (/vmenu → Dunia) menampilkan peta jaringan dengan stasiun dan kereta tambangmu.
+      Ketik /rails help untuk melihat semua perintah.
+  - title: 'Pergi ke tujuan'
+    gif: "tutorial/travel.gif"
+    text: |
+      Duduklah di kereta tambang dan pakai /rails dest STATION. Wesel mengarahkanmu otomatis. Simpan stasiun dengan /rails favorite.
+  - title: 'Blok kereta'
+    gif: "tutorial/blocks.gif"
+    text: |
+      Blok di bawah rel mengubah perjalanan: blok emas dan berlian mempercepatmu, pasir jiwa memperlambatmu. /rails blocks mendaftar semuanya.
+      Ketik /rails help untuk melihat semua perintah.

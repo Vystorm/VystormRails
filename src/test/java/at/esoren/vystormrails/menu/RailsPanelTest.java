@@ -35,7 +35,7 @@ public class RailsPanelTest {
     /** English and German bundles for menu tests. */
     public static Lang lang() throws Exception {
         Map<String, String> files = new HashMap<>();
-        for (String code : List.of("en", "de", "fr", "es", "it", "pt_br", "ru", "zh_cn"))
+        for (String code : List.of("en", "de", "fr", "es", "it", "pt_br", "ru", "zh_cn", "nl", "pl", "id", "ja", "ko", "tr", "vi", "el"))
             try (var in = RailsPanelTest.class.getResourceAsStream("/lang/" + code + ".yml")) {
                 files.put(code, new String(in.readAllBytes(), StandardCharsets.UTF_8));
             }
@@ -86,7 +86,7 @@ public class RailsPanelTest {
         var o = overview(false, List.of(row), "central");
         var none = new RailsPanel.Overview(o.owner(), o.world(), false, null, 20, 150, o.rows(), o.selected(), 0, 1, "",
                 o.sort(), o.cells(), o.scale(), o.tab(), null, false, false, false, true);
-        for (String code : List.of("en", "de", "fr", "es", "it", "pt_br", "ru", "zh_cn")) {
+        for (String code : List.of("en", "de", "fr", "es", "it", "pt_br", "ru", "zh_cn", "nl", "pl", "id", "ja", "ko", "tr", "vi", "el")) {
             JsonObject doc = write(none, code);
             String line = PanelTesting.plain(PanelTesting.find(doc, "current-destination").get("text"));
             assertFalse(line.contains("/rails"), code + " " + line);
@@ -124,8 +124,11 @@ public class RailsPanelTest {
 
     @Test void givenSevenLanguages_whenRendered_thenPanelLabelsUseEachBundle() throws Exception {
         var row = new RailsPanel.Station("central", "Central", 10, 64, 20, 22, true);
-        for (var entry : Map.of("en", "Set destination", "de", "Als Ziel setzen", "fr", "Définir la destination", "es", "Fijar destino",
-                "it", "Imposta destinazione", "pt_br", "Definir destino", "ru", "Выбрать пункт назначения", "zh_cn", "设为目的地").entrySet()) {
+        var labels = new java.util.LinkedHashMap<String, String>(Map.of("en", "Set destination", "de", "Als Ziel setzen", "fr", "Définir la destination", "es", "Fijar destino",
+                "it", "Imposta destinazione", "pt_br", "Definir destino", "ru", "Выбрать пункт назначения", "zh_cn", "设为目的地"));
+        labels.putAll(Map.of("nl", "Bestemming instellen", "pl", "Ustaw cel", "id", "Atur tujuan", "ja", "目的地に設定", "ko", "목적지 설정",
+                "tr", "Hedef ayarla", "vi", "Đặt điểm đến", "el", "Ορισμός προορισμού"));
+        for (var entry : labels.entrySet()) {
             JsonObject doc = write(overview(true, List.of(row), "central"), entry.getKey());
             assertEquals(entry.getValue(), PanelTesting.plain(PanelTesting.find(doc, "destination").get("label")));
             assertFalse(doc.toString().contains("panel-"), doc.toString());
@@ -190,7 +193,7 @@ public class RailsPanelTest {
 
     @Test void givenSevenLanguages_whenBoardRendered_thenTextsAreTranslatedAndTheButtonFits() throws Exception {
         var board = new RailsPanel.Board(List.of(new TrainLines.Departure("red", 42, "Farm")), true, "5", "50", 0);
-        for (String code : List.of("en", "de", "fr", "es", "it", "pt_br", "ru", "zh_cn")) {
+        for (String code : List.of("en", "de", "fr", "es", "it", "pt_br", "ru", "zh_cn", "nl", "pl", "id", "ja", "ko", "tr", "vi", "el")) {
             JsonObject doc = write(withBoard(board), code);
             assertFalse(doc.toString().contains("panel-") || doc.toString().contains("line-departure"), code + doc);
             String label = PanelTesting.plain(PanelTesting.find(doc, "buy-ticket").get("label"));

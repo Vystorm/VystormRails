@@ -300,7 +300,7 @@ config-error: "<red>config.yml non è stato caricato: errore YAML in {problem}. 
 rankings:
   distance:
     label: "Distanza in carrello"
-    description: "Blocchi percorsi dal giocatore in un carrello da miniera"
+    description: "Blocchi percorsi in carrello con una destinazione o su una linea"
   trips:
     label: "Viaggi in carrello"
     description: "Viaggi in carrello da miniera di almeno 16 blocchi"

@@ -301,7 +301,7 @@ config-error: "<red>config.yml n'a pas été chargé : erreur YAML à {problem}.
 rankings:
   distance:
     label: "Distance en wagonnet"
-    description: "Blocs parcourus par le joueur en wagonnet"
+    description: "Blocs parcourus en wagonnet avec une destination ou sur une ligne"
   trips:
     label: "Trajets en wagonnet"
     description: "Trajets en wagonnet d’au moins 16 blocs"

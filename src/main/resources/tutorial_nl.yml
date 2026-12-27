@@ -1,0 +1,17 @@
+title: 'Rails'
+permission: vystormrails.use
+pages:
+  - title: 'Je railnetwerk'
+    gif: "tutorial/network.gif"
+    text: |
+      /rails of het menu (/vmenu → Wereld) toont de netwerkkaart met stations en je mijnwagen.
+      Typ /rails help om alle commando's te zien.
+  - title: 'Reizen naar een bestemming'
+    gif: "tutorial/travel.gif"
+    text: |
+      Zit in een mijnwagen en gebruik /rails dest STATION. Wissels sturen je automatisch. Sla stations op met /rails favorite.
+  - title: 'Mijnwagenblokken'
+    gif: "tutorial/blocks.gif"
+    text: |
+      Blokken onder de rails veranderen de rit: goud- en diamantblokken versnellen je, zielzand vertraagt je. /rails blocks toont ze allemaal.
+      Typ /rails help om alle commando's te zien.

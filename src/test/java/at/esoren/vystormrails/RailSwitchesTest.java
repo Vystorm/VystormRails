@@ -78,7 +78,7 @@ class RailSwitchesTest {
     }
 
     @Test void givenEverySwitch_whenDescribed_thenAllSevenLanguagesHaveTheLine() {
-        for (String code : List.of("en", "de", "fr", "es", "it", "pt_br", "ru", "zh_cn")) {
+        for (String code : List.of("en", "de", "fr", "es", "it", "pt_br", "ru", "zh_cn", "nl", "pl", "id", "ja", "ko", "tr", "vi", "el")) {
             YamlConfiguration lang = YamlConfiguration.loadConfiguration(new File("src/main/resources/lang/" + code + ".yml"));
             for (String key : RailSwitches.all()) assertFalse(lang.getString(RailSwitches.descriptionKey(key), "").isBlank(), code + " " + key);
             for (String key : RailsPlaceholders.KEYS) assertFalse(lang.getString("placeholder." + key, "").isBlank(), code + " placeholder " + key);
@@ -102,7 +102,7 @@ class RailSwitchesTest {
         }
         assertTrue(listed.size() >= 30, "found " + listed);
         assertTrue(RailSwitches.all().containsAll(listed), "registered with name and description: " + listed);
-        for (String code : List.of("en", "de", "fr", "es", "it", "pt_br", "ru", "zh_cn")) {
+        for (String code : List.of("en", "de", "fr", "es", "it", "pt_br", "ru", "zh_cn", "nl", "pl", "id", "ja", "ko", "tr", "vi", "el")) {
             YamlConfiguration lang = YamlConfiguration.loadConfiguration(new File("src/main/resources/lang/" + code + ".yml"));
             for (String key : listed) {
                 assertFalse(lang.getString(RailSwitches.labelKey(key), "").isBlank(), code + " name " + key);

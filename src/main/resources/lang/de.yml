@@ -300,7 +300,7 @@ config-error: "<red>config.yml wurde nicht geladen: YAML-Fehler bei {problem}. D
 rankings:
   distance:
     label: "Strecke mit der Lore"
-    description: "Blöcke, die der Spieler in einer Lore gefahren ist"
+    description: "Blöcke, die der Spieler in einer Lore mit Ziel oder auf einer Linie gefahren ist"
   trips:
     label: "Lorenfahrten"
     description: "Fahrten in einer Lore über mindestens 16 Blöcke"

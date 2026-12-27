@@ -217,6 +217,7 @@ fares:
   # Price of a day ticket (0 = free tickets).
   day-ticket: 50
   # Player who receives the fares (empty = nobody, the money leaves the economy).
+  # A name this server does not know yet means riders are not charged until that player has joined once.
   payee: ""
 
 freight:

@@ -205,7 +205,7 @@ final class RailsConfig {
         if (rails.trains != null) rails.trains.load(rails.getConfig().getConfigurationSection("trains"), rails.cap);
         String payee = rails.getConfig().getString("fares.payee", "").strip();
         if (!payee.isEmpty() && rails.economy() != null && rails.core.compat().platform().getOfflinePlayerIfCached(payee) == null)
-            rails.getLogger().warning("Fare payee is unknown: " + payee + ". Unpaid deposits will be recorded in the server log.");
+            rails.getLogger().warning("Fare payee is unknown: " + payee + ". Riders are not charged until this player has joined the server once.");
         rails.routing = rails.getConfig().getBoolean("routing.enabled", true);
         rails.routingLimit = Math.clamp(rails.getConfig().getInt("routing.search-limit", 4000), 100, 50_000);
         rails.routes.clear();

@@ -1,0 +1,17 @@
+title: 'Tory'
+permission: vystormrails.use
+pages:
+  - title: 'Twoja sieć torów'
+    gif: "tutorial/network.gif"
+    text: |
+      /rails lub menu (/vmenu → Świat) pokazuje mapę sieci ze stacjami i twoim wagonikiem.
+      Wpisz /rails help, aby zobaczyć wszystkie komendy.
+  - title: 'Podróż do celu'
+    gif: "tutorial/travel.gif"
+    text: |
+      Usiądź w wagoniku i użyj /rails dest STATION. Zwrotnice kierują cię automatycznie. Zapisuj stacje przez /rails favorite.
+  - title: 'Bloki wagoników'
+    gif: "tutorial/blocks.gif"
+    text: |
+      Bloki pod torami zmieniają przejazd: bloki złota i diamentu przyspieszają, piasek dusz zwalnia. /rails blocks pokazuje wszystkie.
+      Wpisz /rails help, aby zobaczyć wszystkie komendy.

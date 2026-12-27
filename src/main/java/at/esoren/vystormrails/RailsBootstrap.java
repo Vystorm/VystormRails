@@ -24,9 +24,12 @@ public final class RailsBootstrap extends JavaPlugin {
                 if (!question.get("id").getAsString().equals("fares")) continue;
                 question.addProperty("recommended", "off");
                 var text = question.getAsJsonObject("text");
-                var status = java.util.Map.of("en", "No economy is connected.", "de", "Keine Wirtschaft angebunden.",
+                var status = new java.util.HashMap<String, String>(java.util.Map.of("en", "No economy is connected.", "de", "Keine Wirtschaft angebunden.",
                         "fr", "Aucune économie connectée.", "es", "No hay ninguna economía conectada.", "it", "Nessuna economia collegata.",
-                        "pt_br", "Nenhuma economia conectada.", "ru", "Экономика не подключена.", "zh_cn", "未连接经济插件。");
+                        "pt_br", "Nenhuma economia conectada.", "ru", "Экономика не подключена.", "zh_cn", "未连接经济插件。"));
+                status.putAll(java.util.Map.of("nl", "Geen economie gekoppeld.", "pl", "Nie połączono żadnej ekonomii.", "id", "Tidak ada ekonomi yang terhubung.",
+                        "ja", "経済プラグインが接続されていません。", "ko", "경제 플러그인이 연결되어 있지 않습니다.", "tr", "Hiçbir ekonomi bağlı değil.",
+                        "vi", "Chưa kết nối kinh tế nào.", "el", "Δεν έχει συνδεθεί οικονομία."));
                 for (String code : status.keySet()) text.addProperty(code, status.get(code) + " " + text.get(code).getAsString());
             }
             return new java.io.ByteArrayInputStream(definition.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));

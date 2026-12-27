@@ -75,6 +75,95 @@ class FarePayeePlatformTest {
         verify(economy).deposit(owner, 3.0);
     }
 
+    /** What one charge needs: a rider in a cart at station "Central" with fare 3 and a payee name in the config. */
+    private record Desk(RailsPlugin plugin, PlatformCompatInterface platform, VaultInterface economy, Player rider, Minecart cart) {
+        void charge() throws Exception {
+            var charge = FareDesk.class.getDeclaredMethod("chargeFares", Minecart.class, String.class);
+            charge.setAccessible(true);
+            charge.invoke(new FareDesk(plugin), cart, "Central");
+        }
+    }
+
+    private static Desk desk(Path dir, String payee) throws Exception {
+        RailsPlugin plugin = mock(RailsPlugin.class, CALLS_REAL_METHODS);
+        Fares fares = new Fares(dir.resolve("fares.yml"), Vystorm.vystorm_core._coreMethods.dataStorage.AtomicFilesInterface.DEFAULT, Vystorm.vystorm_core.config.YamlFilesInterface.DEFAULT);
+        fares.set("Central", 3);
+        YamlConfiguration config = new YamlConfiguration();
+        config.set("fares.payee", payee);
+        doReturn(config).when(plugin).getConfig();
+        PlatformCompatInterface platform = mock(PlatformCompatInterface.class);
+        CompatInterface compat = mock(CompatInterface.class);
+        when(compat.platform()).thenReturn(platform);
+        VaultInterface economy = mock(VaultInterface.class);
+        when(economy.isEconomyAvailable()).thenReturn(true);
+        when(economy.has(any(), anyDouble())).thenReturn(true);
+        when(economy.withdraw(any(), anyDouble())).thenReturn(new VaultInterface.Transaction(true, 3, 0, null));
+        when(economy.format(anyDouble())).thenReturn("3");
+        API core = mock(API.class);
+        when(core.compat()).thenReturn(compat);
+        when(core.vault()).thenReturn(economy);
+        RailsFlags flags = mock(RailsFlags.class);
+        set(plugin, "flags", flags);
+        set(plugin, "fares", fares);
+        set(plugin, "core", core);
+        set(plugin, "lang", mock(Lang.class));
+        Player rider = mock(Player.class);
+        when(rider.getUniqueId()).thenReturn(UUID.randomUUID());
+        Minecart cart = mock(Minecart.class);
+        var station = new org.bukkit.Location(null, 1, 65, 2);
+        when(cart.getLocation()).thenReturn(station);
+        when(flags.allowed(RailsFlags.Key.FARES, rider, station)).thenReturn(true);
+        when(cart.getPassengers()).thenReturn(List.of(rider));
+        return new Desk(plugin, platform, economy, rider, cart);
+    }
+
+    @Test void givenAnUnknownPayee_whenARiderLeavesAStation_thenTheRiderKeepsTheMoneyAndTheConsoleIsWarnedOnce(@TempDir Path dir) throws Exception {
+        Desk desk = desk(dir, "Ghost");
+        when(desk.platform().getOfflinePlayerIfCached("Ghost")).thenReturn(null);
+        List<String> warnings = new java.util.ArrayList<>();
+        var log = java.util.logging.Logger.getLogger("VystormRails");
+        var handler = new java.util.logging.Handler() {
+            @Override public void publish(java.util.logging.LogRecord record) {
+                if (record.getLevel().intValue() >= java.util.logging.Level.WARNING.intValue()) warnings.add(record.getMessage());
+            }
+            @Override public void flush() { }
+            @Override public void close() { }
+        };
+        log.addHandler(handler);
+        try {
+            desk.charge();
+            desk.charge();
+        } finally { log.removeHandler(handler); }
+        verify(desk.economy(), never()).withdraw(any(), anyDouble());
+        verify(desk.economy(), never()).deposit(any(), anyDouble());
+        verify(desk.cart(), never()).removePassenger(desk.rider());
+        assertFalse(java.nio.file.Files.exists(dir.resolve("unpaid-fares")), "no payout record nobody pays out");
+        assertEquals(1, warnings.stream().filter(line -> line.contains("Ghost")).count(), "one console warning, not one per ride: " + warnings);
+    }
+
+    @Test void givenAnUnknownPayee_whenARiderWaitsAtAStation_thenNoFareIsAnnounced(@TempDir Path dir) throws Exception {
+        for (boolean known : new boolean[] {true, false}) {
+            Desk desk = desk(dir.resolve(known ? "known" : "unknown"), "Owner");
+            when(desk.platform().getOfflinePlayerIfCached("Owner")).thenReturn(known ? mock(OfflinePlayer.class) : null);
+            Lang lang = mock(Lang.class);
+            set(desk.plugin(), "lang", lang);
+            new FareDesk(desk.plugin()).previewFare(desk.rider(), desk.cart(), "Central", 0);
+            verify(lang, times(known ? 1 : 0)).send(eq(desk.rider()), eq("fare-preview"), any(), any());
+        }
+    }
+
+    @Test void givenAKnownPayeeWhoseDepositFails_whenARiderPays_thenTheFareIsRecordedForPayout(@TempDir Path dir) throws Exception {
+        Desk desk = desk(dir, "Owner");
+        OfflinePlayer owner = mock(OfflinePlayer.class);
+        when(desk.platform().getOfflinePlayerIfCached("Owner")).thenReturn(owner);
+        when(desk.economy().deposit(owner, 3.0)).thenReturn(new VaultInterface.Transaction(false, 0, 0, "bank closed"));
+        desk.charge();
+        verify(desk.economy()).withdraw(desk.rider(), 3.0);
+        try (var records = java.nio.file.Files.list(dir.resolve("unpaid-fares"))) {
+            assertEquals(1, records.count());
+        }
+    }
+
     @Test void ticketExtensionQuotesExpiryAndChargesOnlyOnConfirmation(@TempDir Path dir) throws Exception {
         RailsPlugin plugin = mock(RailsPlugin.class, CALLS_REAL_METHODS);
         Fares fares = new Fares(dir.resolve("fares.yml"), Vystorm.vystorm_core._coreMethods.dataStorage.AtomicFilesInterface.DEFAULT, Vystorm.vystorm_core.config.YamlFilesInterface.DEFAULT);
